@@ -10,6 +10,8 @@ arithmetic and pipeline orchestration for next-generation sequencing data, in
 Alignment, assembly, variant calling and BAM/CRAM stay with the native tools,
 which the `pipeline` module drives.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 ## Install
 
 ```yaml
@@ -23,7 +25,7 @@ are named `deckyard-ngs-<version>.tar.gz`;
 [installing one by hand](https://deckyard.github.io/deck-ngs/getting-started.html)
 is covered in the manual.
 
-Needs Jennifer 0.28.0 or newer. Streaming gzip and `pipeline` need the `exec`
+Needs Jennifer 0.29.0 or newer. Streaming gzip and `pipeline` need the `exec`
 capability (the default `jennifer` binary, not `jennifer-tiny`) and `gzip` and
 `mkfifo` on `PATH`; everything else runs on both binaries.
 
