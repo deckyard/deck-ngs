@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming line sources and sinks. Every reader in the deck pulls one line
@@ -83,7 +83,7 @@ export def struct Sink {
  * @throws {Error} kind "ngs.source" when the file does not exist or is not a
  *   regular file
  */
-export func isGzip(path as string) {
+export func isGzip(path as string) as bool {
     requireRegular($path);
     def f as fs.File init fs.open($path, "read");
     def head as bytes init fs.readBytes($f, 2);
@@ -107,7 +107,7 @@ export func isGzip(path as string) {
  * @throws {Error} kind "ngs.source" when the file is missing or not a regular
  *   file, or is gzipped and the host lacks `exec` or `mkfifo` fails
  */
-export func open(path as string) {
+export func open(path as string) as Source {
     if (isGzip($path)) {
         return openGzip($path);
     }
@@ -124,7 +124,7 @@ export func open(path as string) {
  * @return {Source} an open source
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func openPlain(path as string) {
+export func openPlain(path as string) as Source {
     if (not fs.exists($path)) {
         core.fail("source", "no such file: " + $path);
     }
@@ -143,7 +143,7 @@ export func openPlain(path as string) {
  * @throws {Error} kind "ngs.source" when `/dev/stdin` does not exist; kind
  *   "runtime" when it exists but cannot be opened (a socket gives ENXIO)
  */
-export func openStdin() {
+export func openStdin() as Source {
     if (not fs.exists("/dev/stdin")) {
         core.fail("source", "stdin streaming needs /dev/stdin (Unix hosts only)");
     }
@@ -164,7 +164,7 @@ export func openStdin() {
  * @throws {Error} kind "ngs.source" when the file is missing, without the `exec`
  *   capability, or when `mkfifo` fails
  */
-export func openGzip(path as string) {
+export func openGzip(path as string) as Source {
     if (not fs.exists($path)) {
         core.fail("source", "no such file: " + $path);
     }
@@ -197,7 +197,7 @@ export func openGzip(path as string) {
  * @throws {Error} kind "ngs.source" when the file is missing; the `compress`
  *   error when it is not valid gzip
  */
-export func openGzipBuffered(path as string) {
+export func openGzipBuffered(path as string) as Source {
     if (not fs.exists($path)) {
         core.fail("source", "no such file: " + $path);
     }
@@ -217,7 +217,7 @@ export func openGzipBuffered(path as string) {
  * @param s {Source} an open source
  * @return {bool} false once the stream is exhausted
  */
-export func hasNext(s as Source) {
+export func hasNext(s as Source) as bool {
     return not fs.eof($s.file);
 }
 
@@ -228,7 +228,7 @@ export func hasNext(s as Source) {
  * @return {string} the next line
  * @throws {Error} kind "runtime" when the source is exhausted; guard with `hasNext`
  */
-export func nextLine(s as Source) {
+export func nextLine(s as Source) as string {
     return fs.readLine($s.file);
 }
 
@@ -247,7 +247,7 @@ export func nextLine(s as Source) {
  * @throws {Error} kind "ngs.source" when the decompressor cannot be reaped;
  *   the temporary files are removed first
  */
-export func close(s as Source) {
+export func close(s as Source) as int {
     # The FIFO directory lives until the first close removes it, so a piped
     # source without it is closed already: its child is released, and
     # `os.wait` would refuse the stale handle.
@@ -291,7 +291,7 @@ export func close(s as Source) {
  * @throws {Error} kind "ngs.source" when the decompressor exited non-zero
  *   (truncated or corrupt input) or the handle could not be closed
  */
-export func closeStrict(s as Source) {
+export func closeStrict(s as Source) as null {
     def code as int init close($s);
     if ($code != 0) {
         core.fail(
@@ -310,7 +310,7 @@ export func closeStrict(s as Source) {
  *   capability or when `mkfifo` fails; kind "runtime" when the file cannot be
  *   created
  */
-export func create(path as string) {
+export func create(path as string) as Sink {
     if (strings.endsWith($path, ".gz")) {
         return createGzip($path);
     }
@@ -324,7 +324,7 @@ export func create(path as string) {
  * @return {Sink} an open sink
  * @throws {Error} kind "runtime" when the file cannot be created
  */
-export func createPlain(path as string) {
+export func createPlain(path as string) as Sink {
     def f as fs.File init fs.open($path, "write");
     def p as os.Process;
     return Sink{file: $f, proc: $p, helper: "", piped: false, origin: $path};
@@ -345,7 +345,7 @@ export func createPlain(path as string) {
  * @throws {Error} kind "ngs.source" without the `exec` capability, when the
  *   target cannot be created, or when `mkfifo` fails
  */
-export func createGzip(path as string) {
+export func createGzip(path as string) as Sink {
     if (not meta.hasCapability("exec")) {
         core.fail(
             "source",
@@ -377,7 +377,7 @@ export func createGzip(path as string) {
  * @param k {Sink} an open sink
  * @param text {string} text to write
  */
-export func writeText(k as Sink, text as string) {
+export func writeText(k as Sink, text as string) as null {
     fs.writeString($k.file, $text);
 }
 
@@ -387,7 +387,7 @@ export func writeText(k as Sink, text as string) {
  * @param k {Sink} an open sink
  * @param line {string} line content without its terminator
  */
-export func writeLine(k as Sink, line as string) {
+export func writeLine(k as Sink, line as string) as null {
     fs.writeString($k.file, $line + "\n");
 }
 
@@ -406,7 +406,7 @@ export func writeLine(k as Sink, line as string) {
  * @throws {Error} kind "ngs.source" when the handle could not be closed; the
  *   child and private directory are released first
  */
-export func closeSink(k as Sink) {
+export func closeSink(k as Sink) as int {
     # As in `close`: a piped sink without its FIFO directory is closed already.
     if ($k.piped and not fs.exists($k.helper)) {
         return 0;

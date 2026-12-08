@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Running external tools, Snakemake-lite. Describe each step as a `Job` with
@@ -87,7 +87,7 @@ export def struct Result {
  * @return {Job} a job with no inputs, outputs or stdin
  * @throws {Error} kind "ngs.pipeline" when `argv` is empty
  */
-export func job(name as string, argv as list of string) {
+export func job(name as string, argv as list of string) as Job {
     if (len($argv) == 0) {
         core.fail("pipeline", "job " + $name + " has an empty argv");
     }
@@ -113,7 +113,7 @@ export func job(name as string, argv as list of string) {
  * @param cmdline {string} POSIX `sh` command line
  * @return {Job} a job that runs `sh -c cmdline`
  */
-export func shell(name as string, cmdline as string) {
+export func shell(name as string, cmdline as string) as Job {
     return job($name, ["sh", "-c", $cmdline]);
 }
 
@@ -124,7 +124,7 @@ export func shell(name as string, cmdline as string) {
  * @param inputs {list of string} files the job reads, replacing any set before
  * @return {Job} a copy with `inputs` set
  */
-export func needing(j as Job, inputs as list of string) {
+export func needing(j as Job, inputs as list of string) as Job {
     def out as Job init $j;
     $out.inputs = $inputs;
     return $out;
@@ -137,7 +137,7 @@ export func needing(j as Job, inputs as list of string) {
  * @param outputs {list of string} files the job writes, replacing any set before
  * @return {Job} a copy with `outputs` set
  */
-export func producing(j as Job, outputs as list of string) {
+export func producing(j as Job, outputs as list of string) as Job {
     def out as Job init $j;
     $out.outputs = $outputs;
     return $out;
@@ -150,7 +150,7 @@ export func producing(j as Job, outputs as list of string) {
  * @param text {string} data written to the process's stdin
  * @return {Job} a copy with `stdin` set
  */
-export func feeding(j as Job, text as string) {
+export func feeding(j as Job, text as string) as Job {
     def out as Job init $j;
     $out.stdin = $text;
     return $out;
@@ -162,7 +162,7 @@ export func feeding(j as Job, text as string) {
  * @param j {Job} the job
  * @return {Job} a copy with `allowFailure` set
  */
-export func tolerant(j as Job) {
+export func tolerant(j as Job) as Job {
     def out as Job init $j;
     $out.allowFailure = true;
     return $out;
@@ -180,7 +180,7 @@ export func tolerant(j as Job) {
  * @throws {Error} kind "ngs.pipeline" when a declared input does not exist and
  *   the job has outputs
  */
-export func needsRun(j as Job) {
+export func needsRun(j as Job) as bool {
     if (len($j.outputs) == 0) {
         return true;
     }
@@ -223,7 +223,7 @@ export func needsRun(j as Job) {
  * @throws {Error} kind "ngs.pipeline" without the `exec` capability or when an
  *   input is missing
  */
-export func run(j as Job) {
+export func run(j as Job) as Result {
     requireExec();
     if (not needsRun($j)) {
         return Result{
@@ -254,7 +254,7 @@ export func run(j as Job) {
  * @throws {Error} kind "ngs.pipeline" on the first job that fails without
  *   `allowFailure`; the results so far are lost
  */
-export func runAll(jobs as list of Job) {
+export func runAll(jobs as list of Job) as list of Result {
     def out as list of Result init [];
     for (def j in $jobs) {
         def res as Result init run($j);
@@ -277,7 +277,7 @@ export func runAll(jobs as list of Job) {
  * @throws {Error} kind "ngs.pipeline" without the `exec` capability or when a
  *   job's input is missing
  */
-export func runParallel(jobs as list of Job, width as int) {
+export func runParallel(jobs as list of Job, width as int) as list of Result {
     requireExec();
     def lanes as int init $width;
     if ($lanes < 1) {
@@ -323,7 +323,7 @@ func launch(one as Job) {
  * @throws {Error} kind "ngs.pipeline" when the job exited non-zero without
  *   `allowFailure`; the message carries the job's stderr
  */
-export func check(res as Result) {
+export func check(res as Result) as null {
     if ($res.exitCode == 0 or $res.allowFailure) {
         return;
     }
@@ -338,7 +338,7 @@ export func check(res as Result) {
  * @throws {Error} kind "ngs.pipeline" on the first job that failed without
  *   `allowFailure`
  */
-export func checkAll(results as list of Result) {
+export func checkAll(results as list of Result) as null {
     for (def res in $results) {
         check($res);
     }
@@ -350,7 +350,7 @@ export func checkAll(results as list of Result) {
  * @param results {list of Result} results to inspect
  * @return {bool} true when no real failure is present
  */
-export func allOk(results as list of Result) {
+export func allOk(results as list of Result) as bool {
     for (def res in $results) {
         if ($res.exitCode != 0 and not $res.allowFailure) {
             return false;
@@ -366,7 +366,7 @@ export func allOk(results as list of Result) {
  * @param name {string} program name, or a path containing a separator
  * @return {bool} true when a regular file of that name is found
  */
-export func hasTool(name as string) {
+export func hasTool(name as string) as bool {
     return core.hasTool($name);
 }
 
@@ -379,7 +379,7 @@ export func hasTool(name as string) {
  * @param names {list of string} program names the pipeline needs
  * @throws {Error} kind "ngs.pipeline" listing every missing tool
  */
-export func requireTools(names as list of string) {
+export func requireTools(names as list of string) as null {
     def missing as list of string init [];
     for (def name in $names) {
         if (not hasTool($name)) {
@@ -398,7 +398,7 @@ export func requireTools(names as list of string) {
  * @param tag {string} directory name prefix
  * @return {string} path of the new directory
  */
-export func workDir(tag as string) {
+export func workDir(tag as string) as string {
     return fs.makeTempDir("", $tag);
 }
 
@@ -415,7 +415,7 @@ export func workDir(tag as string) {
  * @param dir {string} directory to remove
  * @throws {Error} kind "ngs.pipeline" for a refused target
  */
-export func cleanUp(dir as string) {
+export func cleanUp(dir as string) as null {
     def target as string init path.clean($dir);
     if (len($dir) == 0 or $target == "." or $target == ".." or $target == os.DIRSEP) {
         core.fail("pipeline", "refusing to recursively remove \"" + $dir + "\"");
@@ -445,7 +445,7 @@ export func cleanUp(dir as string) {
  * @param results {list of Result} results to report
  * @return {string} the lines, each newline-terminated
  */
-export func summary(results as list of Result) {
+export func summary(results as list of Result) as string {
     def lines as list of string init [];
     for (def i in 0..len($results)) {
         $lines[] = io.sprintf("%s %s\n", statusOf($results[$i]), $results[$i].name);

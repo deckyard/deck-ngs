@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * `@deckyard/ngs` - streaming I/O, QC, interval arithmetic and pipeline
@@ -66,7 +66,7 @@ export def struct Capabilities {
  *
  * @return {Capabilities} the host's capabilities
  */
-export func capabilities() {
+export func capabilities() as Capabilities {
     def canExec as bool init meta.hasCapability("exec");
     return Capabilities{
         streamingGzip: $canExec,
@@ -81,7 +81,7 @@ export func capabilities() {
  *
  * @return {string} the status line, no trailing newline
  */
-export func describe() {
+export func describe() as string {
     def caps as Capabilities init capabilities();
     def notes as list of string init [];
     if ($caps.streamingGzip) {
@@ -103,7 +103,7 @@ export func describe() {
  *
  * @throws {Error} kind "ngs.ngs" on a host without the `exec` capability
  */
-export func requireFullHost() {
+export func requireFullHost() as null {
     def caps as Capabilities init capabilities();
     if (not $caps.externalTools) {
         core.fail(

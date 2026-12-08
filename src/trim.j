@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Read trimming, filtering and subsampling over FASTQ, fastp-lite.
@@ -122,7 +122,7 @@ export def struct Stats {
  *
  * @return {Options} a populated option set to adjust and pass to `run`
  */
-export func options() {
+export func options() as Options {
     return Options{
         trimFront: 0,
         trimTail: 0,
@@ -153,7 +153,7 @@ export func options() {
  *   cannot be created, or the compressor exits non-zero; as `fastq.open`,
  *   `fastq.next` and `source.create` otherwise
  */
-export func run(inPath as string, outPath as string, opts as Options) {
+export func run(inPath as string, outPath as string, opts as Options) as Stats {
     refuseSameFile($inPath, $outPath);
     def cfg as Options init normalize($opts);
     def tmp as string init stagingPath($outPath);
@@ -211,10 +211,10 @@ export func run(inPath as string, outPath as string, opts as Options) {
  *
  * @param rec {Read} record to trim
  * @param opts {Options} what to trim; the zero value returns the record unchanged
- * @return {Read} the trimmed record, possibly empty
+ * @return {fastq.Read} the trimmed record, possibly empty
  * @throws {Error} kind "ngs.trim" as `clipAdapters` and `clipQuality`
  */
-export func trimRead(rec as fastq.Read, opts as Options) {
+export func trimRead(rec as fastq.Read, opts as Options) as fastq.Read {
     def cfg as Options init normalize($opts);
     def work as fastq.Read init clipFixed($rec, $cfg.trimFront, $cfg.trimTail);
     $work = clipAdapters($work, $cfg.adapters, $cfg.minOverlap);
@@ -228,9 +228,9 @@ export func trimRead(rec as fastq.Read, opts as Options) {
  * @param rec {Read} the record
  * @param front {int} bases to remove from the 5' end; negative counts as 0
  * @param tail {int} bases to remove from the 3' end; negative counts as 0
- * @return {Read} the clipped record, empty when the cuts overlap
+ * @return {fastq.Read} the clipped record, empty when the cuts overlap
  */
-export func clipFixed(rec as fastq.Read, front as int, tail as int) {
+export func clipFixed(rec as fastq.Read, front as int, tail as int) as fastq.Read {
     if ($front <= 0 and $tail <= 0) {
         return $rec;
     }
@@ -261,10 +261,13 @@ export func clipFixed(rec as fastq.Read, front as int, tail as int) {
  * @param adapters {list of string} adapter sequences; empty disables clipping
  * @param minOverlap {int} shortest partial adapter accepted at the 3' end; 0
  *   or less for `DEFAULT_OVERLAP`
- * @return {Read} the clipped record, unchanged when no adapter is found
+ * @return {fastq.Read} the clipped record, unchanged when no adapter is found
  * @throws {Error} kind "ngs.trim" when an adapter is the empty string
  */
-export func clipAdapters(rec as fastq.Read, adapters as list of string, minOverlap as int) {
+export func clipAdapters(
+    rec as fastq.Read,
+    adapters as list of string,
+    minOverlap as int) as fastq.Read {
     if (len($adapters) == 0 or len($rec.seq) == 0) {
         return $rec;
     }
@@ -291,7 +294,7 @@ export func clipAdapters(rec as fastq.Read, adapters as list of string, minOverl
  * @throws {Error} kind "ngs.trim" when an adapter is the empty string, which
  *   would match at position 0 and clip every read to nothing
  */
-export func adapterStart(seq as string, adapters as list of string, minOverlap as int) {
+export func adapterStart(seq as string, adapters as list of string, minOverlap as int) as int {
     def overlap as int init $minOverlap;
     if ($overlap < 1) {
         $overlap = DEFAULT_OVERLAP;
@@ -323,12 +326,16 @@ export func adapterStart(seq as string, adapters as list of string, minOverlap a
  * @param threshold {int} mean Phred quality a window must reach; 0 disables
  * @param window {int} window width; 0 for `DEFAULT_WINDOW`
  * @param offset {int} quality encoding offset, e.g. `fastq.PHRED33`
- * @return {Read} the trimmed record
+ * @return {fastq.Read} the trimmed record
  * @throws {Error} kind "ngs.trim" when the quality and sequence lengths
  *   differ, or as `qualityKeepLength`; together the two checks make the
  *   quality's length in bytes equal the sequence length
  */
-export func clipQuality(rec as fastq.Read, threshold as int, window as int, offset as int) {
+export func clipQuality(
+    rec as fastq.Read,
+    threshold as int,
+    window as int,
+    offset as int) as fastq.Read {
     if ($threshold <= 0 or len($rec.qual) == 0) {
         return $rec;
     }
@@ -356,7 +363,11 @@ export func clipQuality(rec as fastq.Read, threshold as int, window as int, offs
  * @throws {Error} kind "ngs.trim" when a character is below `offset` or above
  *   126, `~` (wrong offset, or not a FASTQ quality character)
  */
-export func qualityKeepLength(qual as string, threshold as int, window as int, offset as int) {
+export func qualityKeepLength(
+    qual as string,
+    threshold as int,
+    window as int,
+    offset as int) as int {
     def width as int init $window;
     if ($width < 1) {
         $width = DEFAULT_WINDOW;
@@ -403,9 +414,9 @@ export func qualityKeepLength(qual as string, threshold as int, window as int, o
  *
  * @param rec {Read} the record
  * @param maxLength {int} maximum length; 0 or less for no cap
- * @return {Read} the capped record
+ * @return {fastq.Read} the capped record
  */
-export func truncate(rec as fastq.Read, maxLength as int) {
+export func truncate(rec as fastq.Read, maxLength as int) as fastq.Read {
     if ($maxLength <= 0 or len($rec.seq) <= $maxLength) {
         return $rec;
     }
@@ -420,7 +431,7 @@ export func truncate(rec as fastq.Read, maxLength as int) {
  * @param opts {Options} filters to apply; see `Options` for the zero value
  * @return {bool} true when the record should be kept * @throws {Error} kind "ngs.trim" when an adapter in `opts` is the empty string
  */
-export func keeps(rec as fastq.Read, opts as Options) {
+export func keeps(rec as fastq.Read, opts as Options) as bool {
     def cfg as Options init normalize($opts);
     if (len($rec.seq) < $cfg.minLength) {
         return false;
@@ -449,7 +460,11 @@ export func keeps(rec as fastq.Read, opts as Options) {
  *   the temporary output cannot be created, or the compressor exits non-zero;
  *   as `fastq.open` and `source.create` otherwise
  */
-export func subsampleEvery(inPath as string, outPath as string, everyNth as int, maxReads as int) {
+export func subsampleEvery(
+    inPath as string,
+    outPath as string,
+    everyNth as int,
+    maxReads as int) as Stats {
     refuseSameFile($inPath, $outPath);
     def step as int init $everyNth;
     if ($step < 1) {
@@ -500,7 +515,7 @@ export func subsampleEvery(inPath as string, outPath as string, everyNth as int,
  *   or the compressor exits non-zero; as `fastq.open` and `source.create`
  *   otherwise
  */
-export func subsampleFraction(inPath as string, outPath as string, fraction as float) {
+export func subsampleFraction(inPath as string, outPath as string, fraction as float) as Stats {
     if ($fraction <= 0.0 or $fraction > 1.0) {
         core.fail("trim", "subsample fraction must be in (0, 1]");
     }

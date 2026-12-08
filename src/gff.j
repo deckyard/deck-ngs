@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming GFF3 and GTF reading and writing.
@@ -93,7 +93,7 @@ export def enum Next {
  * @return {Reader} an open cursor
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func open(path as string) {
+export func open(path as string) as Reader {
     return Reader{src: source.open($path)};
 }
 
@@ -103,7 +103,7 @@ export func open(path as string) {
  *
  * @return {Reader} an open cursor over stdin
  */
-export func openStdin() {
+export func openStdin() as Reader {
     return Reader{src: source.openStdin()};
 }
 
@@ -117,7 +117,7 @@ export func openStdin() {
  *   `##FASTA`
  * @throws {Error} as `parse`
  */
-export func next(r as Reader) {
+export func next(r as Reader) as Next {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
     # call into another module costs more than the read itself.
     while (not fs.eof($r.src.file)) {
@@ -138,7 +138,7 @@ export func next(r as Reader) {
  * @param r {Reader} cursor to close
  * @return {int} the decompressor's exit code, 0 when uncompressed
  */
-export func close(r as Reader) {
+export func close(r as Reader) as int {
     return source.close($r.src);
 }
 
@@ -148,7 +148,7 @@ export func close(r as Reader) {
  * @param r {Reader} cursor to close, already read to exhaustion
  * @throws {Error} kind "ngs.source" on a truncated or corrupt gzip stream
  */
-export func closeStrict(r as Reader) {
+export func closeStrict(r as Reader) as null {
     source.closeStrict($r.src);
 }
 
@@ -160,7 +160,7 @@ export func closeStrict(r as Reader) {
  * @throws {Error} kind "ngs.gff" on fewer than nine columns or a non-numeric
  *   start, end, score or phase
  */
-export func parse(line as string) {
+export func parse(line as string) as Feature {
     try {
         return parseRow($line);
     } catch (e) {
@@ -219,7 +219,7 @@ func parseRow(line as string) {
  * @param text {string} raw ninth column
  * @return {map of string to string} attribute keys to values, in file order
  */
-export func parseAttributes(text as string) {
+export func parseAttributes(text as string) as map of string to string {
     def out as map of string to string init {};
     if (len(strings.trim($text)) == 0 or strings.trim($text) == MISSING) {
         return $out;
@@ -259,7 +259,7 @@ export func parseAttributes(text as string) {
  * @param text {string} raw ninth column
  * @return {string} `STYLE_GFF3` or `STYLE_GTF`
  */
-export func styleOf(text as string) {
+export func styleOf(text as string) as string {
     def first as string init strings.trim(strings.split($text, ";")[0]);
     if (len($first) == 0) {
         return STYLE_GFF3;
@@ -288,7 +288,7 @@ export func styleOf(text as string) {
  * @param fallback {string} value for a missing key
  * @return {string} the attribute value, or `fallback`
  */
-export func attribute(f as Feature, key as string, fallback as string) {
+export func attribute(f as Feature, key as string, fallback as string) as string {
     if (not maps.has($f.attributes, $key)) {
         return $fallback;
     }
@@ -301,7 +301,7 @@ export func attribute(f as Feature, key as string, fallback as string) {
  * @param f {Feature} the feature
  * @return {string} the identifier, "" when none is present
  */
-export func identifier(f as Feature) {
+export func identifier(f as Feature) as string {
     def gff as string init attribute($f, "ID", "");
     if (len($gff) > 0) {
         return $gff;
@@ -319,7 +319,7 @@ export func identifier(f as Feature) {
  * @param f {Feature} the feature
  * @return {string} the name, "" when none is present
  */
-export func name(f as Feature) {
+export func name(f as Feature) as string {
     def n as string init attribute($f, "Name", "");
     if (len($n) > 0) {
         return $n;
@@ -337,11 +337,11 @@ export func name(f as Feature) {
  * unknown strand an interval holds.
  *
  * @param f {Feature} the feature
- * @return {Interval} the interval, named by `name`, with score and strand
+ * @return {intervals.Interval} the interval, named by `name`, with score and strand
  * @throws {Error} kind "ngs.intervals" when the coordinates are inverted,
  *   start is below 1, or the strand is not +, -, . or ?
  */
-export func toInterval(f as Feature) {
+export func toInterval(f as Feature) as intervals.Interval {
     def strand as string init $f.strand;
     if ($strand == "?") {
         $strand = MISSING;
@@ -359,7 +359,7 @@ export func toInterval(f as Feature) {
  * @return {Feature} the feature, phase -1, `ID` set from the interval's name
  *   when it has one
  */
-export func fromInterval(iv as intervals.Interval, origin as string, kind as string) {
+export func fromInterval(iv as intervals.Interval, origin as string, kind as string) as Feature {
     def attrs as map of string to string init {};
     if (len($iv.name) > 0) {
         $attrs["ID"] = $iv.name;
@@ -387,7 +387,7 @@ export func fromInterval(iv as intervals.Interval, origin as string, kind as str
  * @throws {Error} kind "ngs.gff" when one of the first eight columns contains a
  *   tab, CR or LF, or as `formatAttributes`
  */
-export func format(f as Feature, style as string) {
+export func format(f as Feature, style as string) as string {
     def phase as string init MISSING;
     if ($f.phase >= 0) {
         $phase = convert.toString($f.phase);
@@ -430,7 +430,7 @@ export func format(f as Feature, style as string) {
  *   `"` or whitespace, and for GTF on a value containing `"`, tab, CR or LF,
  *   which GTF cannot escape
  */
-export func formatAttributes(attrs as map of string to string, style as string) {
+export func formatAttributes(attrs as map of string to string, style as string) as string {
     def parts as list of string init [];
     for (def key in $attrs) {
         if (len($key) == 0 or regex.matches(BAD_KEY, $key)) {
@@ -467,7 +467,7 @@ export func formatAttributes(attrs as map of string to string, style as string) 
  * @throws {Error} kind "ngs.source" when the file is missing; as `parse` on a
  *   malformed record
  */
-export func readAll(path as string) {
+export func readAll(path as string) as list of Feature {
     def r as Reader init open($path);
     errdefer quietClose($r);
     def out as list of Feature init [];
@@ -492,10 +492,10 @@ export func readAll(path as string) {
  *
  * @param path {string} GFF3/GTF file, optionally gzipped
  * @param kind {string} feature type to keep, "" for all
- * @return {list of Interval} converted features, in file order
+ * @return {list of intervals.Interval} converted features, in file order
  * @throws {Error} as `readAll` and `toInterval`
  */
-export func readIntervals(path as string, kind as string) {
+export func readIntervals(path as string, kind as string) as list of intervals.Interval {
     def out as list of intervals.Interval init [];
     for (def f in readAll($path)) {
         if (len($kind) == 0 or $f.kind == $kind) {

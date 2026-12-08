@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming SAM reading and writing.
@@ -146,7 +146,7 @@ export def enum Next {
  * @return {Reader} an open cursor with `header` populated
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func open(path as string) {
+export func open(path as string) as Reader {
     def head as list of string init headerOf($path);
     return Reader{src: source.open($path), header: $head};
 }
@@ -161,7 +161,7 @@ export func open(path as string) {
  *
  * @return {Reader} an open cursor over stdin, with an empty `header`
  */
-export func openStdin() {
+export func openStdin() as Reader {
     def head as list of string init [];
     return Reader{src: source.openStdin(), header: $head};
 }
@@ -175,7 +175,7 @@ export func openStdin() {
  * @return {Next} `Alignment` with the record, or `Done` at end of stream
  * @throws {Error} as `parse`
  */
-export func next(r as Reader) {
+export func next(r as Reader) as Next {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
     # call into another module costs more than the read itself.
     while (not fs.eof($r.src.file)) {
@@ -193,7 +193,7 @@ export func next(r as Reader) {
  * @param r {Reader} cursor to close
  * @return {int} the decompressor's exit code, 0 when uncompressed
  */
-export func close(r as Reader) {
+export func close(r as Reader) as int {
     return source.close($r.src);
 }
 
@@ -203,7 +203,7 @@ export func close(r as Reader) {
  * @param r {Reader} cursor to close, already read to exhaustion
  * @throws {Error} kind "ngs.source" on a truncated or corrupt gzip stream
  */
-export func closeStrict(r as Reader) {
+export func closeStrict(r as Reader) as null {
     source.closeStrict($r.src);
 }
 
@@ -215,7 +215,7 @@ export func closeStrict(r as Reader) {
  * @throws {Error} kind "ngs.sam" on fewer than eleven columns or a non-numeric
  *   FLAG, POS, MAPQ, PNEXT or TLEN
  */
-export func parse(line as string) {
+export func parse(line as string) as Record {
     try {
         return parseRow($line);
     } catch (e) {
@@ -269,7 +269,7 @@ func parseRow(line as string) {
  * @throws {Error} kind "ngs.sam" when a field or tag contains a tab, CR or LF,
  *   which would shift or split the record
  */
-export func format(rec as Record) {
+export func format(rec as Record) as string {
     def columns as list of string init [
         $rec.qname,
         core.padNum($rec.flag, 1),
@@ -302,7 +302,7 @@ export func format(rec as Record) {
  * @param bit {int} a `FLAG_*` constant, or several OR-ed together
  * @return {bool} true when any of the bits is set
  */
-export func hasFlag(rec as Record, bit as int) {
+export func hasFlag(rec as Record, bit as int) as bool {
     return ($rec.flag & $bit) != 0;
 }
 
@@ -312,7 +312,7 @@ export func hasFlag(rec as Record, bit as int) {
  * @param rec {Record} the alignment
  * @return {bool} true when unmapped
  */
-export func isUnmapped(rec as Record) {
+export func isUnmapped(rec as Record) as bool {
     return hasFlag($rec, FLAG_UNMAPPED);
 }
 
@@ -322,7 +322,7 @@ export func isUnmapped(rec as Record) {
  * @param rec {Record} the alignment
  * @return {bool} true on the reverse strand
  */
-export func isReverse(rec as Record) {
+export func isReverse(rec as Record) as bool {
     return hasFlag($rec, FLAG_REVERSE);
 }
 
@@ -332,7 +332,7 @@ export func isReverse(rec as Record) {
  * @param rec {Record} the alignment
  * @return {bool} true when secondary
  */
-export func isSecondary(rec as Record) {
+export func isSecondary(rec as Record) as bool {
     return hasFlag($rec, FLAG_SECONDARY);
 }
 
@@ -342,7 +342,7 @@ export func isSecondary(rec as Record) {
  * @param rec {Record} the alignment
  * @return {bool} true when supplementary
  */
-export func isSupplementary(rec as Record) {
+export func isSupplementary(rec as Record) as bool {
     return hasFlag($rec, FLAG_SUPPLEMENTARY);
 }
 
@@ -352,7 +352,7 @@ export func isSupplementary(rec as Record) {
  * @param rec {Record} the alignment
  * @return {bool} true when flagged as a duplicate
  */
-export func isDuplicate(rec as Record) {
+export func isDuplicate(rec as Record) as bool {
     return hasFlag($rec, FLAG_DUPLICATE);
 }
 
@@ -364,7 +364,7 @@ export func isDuplicate(rec as Record) {
  * @param rec {Record} the alignment
  * @return {bool} true when primary
  */
-export func isPrimary(rec as Record) {
+export func isPrimary(rec as Record) as bool {
     # One mask instead of three calls into `hasFlag`; this runs once per record
     # in every alignment filter anyone writes.
     return ($rec.flag & (FLAG_UNMAPPED | FLAG_SECONDARY | FLAG_SUPPLEMENTARY)) == 0;
@@ -376,7 +376,7 @@ export func isPrimary(rec as Record) {
  * @param rec {Record} the alignment
  * @return {string} "-" for reverse, "+" for forward, "." when unmapped
  */
-export func strandOf(rec as Record) {
+export func strandOf(rec as Record) as string {
     if (($rec.flag & FLAG_UNMAPPED) != 0) {
         return ".";
     }
@@ -397,7 +397,7 @@ export func strandOf(rec as Record) {
  * @throws {Error} kind "ngs.sam" on an operation code outside `M I D N S H P = X`,
  *   an operation without a length or a trailing length without an operation
  */
-export func parseCigar(cigar as string) {
+export func parseCigar(cigar as string) as list of CigarOp {
     def out as list of CigarOp init [];
     if ($cigar == MISSING or len($cigar) == 0) {
         return $out;
@@ -435,7 +435,7 @@ export func parseCigar(cigar as string) {
  *   without an operation, a length over 18 digits, or a total past the int
  *   range
  */
-export func referenceLength(cigar as string) {
+export func referenceLength(cigar as string) as int {
     return cigarSpan($cigar, true);
 }
 
@@ -448,7 +448,7 @@ export func referenceLength(cigar as string) {
  * @return {int} query span in bases, 0 for "*"
  * @throws {Error} as `referenceLength`
  */
-export func queryLength(cigar as string) {
+export func queryLength(cigar as string) as int {
     return cigarSpan($cigar, false);
 }
 
@@ -522,12 +522,12 @@ func cigarSpan(cigar as string, reference as bool) {
  * read's length says nothing about its reference span.
  *
  * @param rec {Record} a mapped alignment
- * @return {Interval} the range, named after the read, MAPQ as score, strand
+ * @return {intervals.Interval} the range, named after the read, MAPQ as score, strand
  *   from `strandOf`
  * @throws {Error} kind "ngs.sam" when the record is unmapped or `rname` is "*",
  *   or as `parseCigar`
  */
-export func toInterval(rec as Record) {
+export func toInterval(rec as Record) as intervals.Interval {
     if (isUnmapped($rec) or $rec.rname == MISSING) {
         core.fail("sam", "cannot place an unmapped read on the reference: " + $rec.qname);
     }
@@ -548,7 +548,7 @@ export func toInterval(rec as Record) {
  * @param fallback {string} value for an absent tag
  * @return {string} the value as text, `TAG:TYPE:` removed, or `fallback`
  */
-export func tagValue(rec as Record, tagName as string, fallback as string) {
+export func tagValue(rec as Record, tagName as string, fallback as string) as string {
     def prefix as string init $tagName + ":";
     for (def entry in $rec.tags) {
         if (strings.startsWith($entry, $prefix)) {
@@ -573,7 +573,7 @@ export func tagValue(rec as Record, tagName as string, fallback as string) {
  * @return {map of string to int} reference name to length, in header order
  * @throws {Error} kind "ngs.sam" when an LN value is not an integer
  */
-export func referenceSizes(r as Reader) {
+export func referenceSizes(r as Reader) as map of string to int {
     def out as map of string to int init {};
     for (def line in $r.header) {
         if (not strings.startsWith($line, "@SQ")) {
@@ -600,7 +600,7 @@ export func referenceSizes(r as Reader) {
  * @return {list of string} the header lines, in file order
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func headerOf(path as string) {
+export func headerOf(path as string) as list of string {
     def s as source.Source init source.open($path);
     errdefer quietClose($s);
     def lines as list of string init [];

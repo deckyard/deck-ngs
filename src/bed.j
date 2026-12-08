@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming BED reading and writing. BED and `intervals.Interval` are both
@@ -69,7 +69,7 @@ export def enum Next {
  * @return {Reader} an open cursor
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func open(path as string) {
+export func open(path as string) as Reader {
     return Reader{src: source.open($path)};
 }
 
@@ -79,7 +79,7 @@ export func open(path as string) {
  *
  * @return {Reader} an open cursor over stdin
  */
-export func openStdin() {
+export func openStdin() as Reader {
     return Reader{src: source.openStdin()};
 }
 
@@ -91,7 +91,7 @@ export func openStdin() {
  * @return {Next} `Feature` with the record, or `Done` at end of stream
  * @throws {Error} as `parse`
  */
-export func next(r as Reader) {
+export func next(r as Reader) as Next {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
     # call into another module costs more than the read itself.
     while (not fs.eof($r.src.file)) {
@@ -109,7 +109,7 @@ export func next(r as Reader) {
  * @param r {Reader} cursor to close
  * @return {int} the decompressor's exit code, 0 when uncompressed
  */
-export func close(r as Reader) {
+export func close(r as Reader) as int {
     return source.close($r.src);
 }
 
@@ -119,7 +119,7 @@ export func close(r as Reader) {
  * @param r {Reader} cursor to close, already read to exhaustion
  * @throws {Error} kind "ngs.source" on a truncated or corrupt gzip stream
  */
-export func closeStrict(r as Reader) {
+export func closeStrict(r as Reader) as null {
     source.closeStrict($r.src);
 }
 
@@ -131,12 +131,12 @@ export func closeStrict(r as Reader) {
  * strand ".".
  *
  * @param line {string} one BED record, newline already stripped
- * @return {Interval} the parsed feature
+ * @return {intervals.Interval} the parsed feature
  * @throws {Error} kind "ngs.bed" on fewer than three columns or a non-numeric
  *   coordinate or score; kind "ngs.intervals" on negative or inverted
  *   coordinates or a strand other than +, - or .
  */
-export func parse(line as string) {
+export func parse(line as string) as intervals.Interval {
     try {
         return parseRow($line);
     } catch (e) {
@@ -193,7 +193,7 @@ func parseRow(line as string) {
  * @throws {Error} kind "ngs.bed" when the chromosome, name or strand contains
  *   a tab, CR or LF
  */
-export func format(iv as intervals.Interval) {
+export func format(iv as intervals.Interval) as string {
     def name as string init $iv.name;
     if (len($name) == 0) {
         $name = MISSING;
@@ -225,11 +225,11 @@ export func format(iv as intervals.Interval) {
  * Memory grows with the file; for files that do not fit, use `next`.
  *
  * @param path {string} `.bed` or gzipped equivalent
- * @return {list of Interval} every feature, in file order
+ * @return {list of intervals.Interval} every feature, in file order
  * @throws {Error} kind "ngs.source" when the file is missing or the gzip stream
  *   is truncated; as `parse` on a malformed record
  */
-export func readAll(path as string) {
+export func readAll(path as string) as list of intervals.Interval {
     def r as Reader init open($path);
     errdefer quietClose($r);
     def out as list of intervals.Interval init [];
@@ -255,7 +255,7 @@ export func readAll(path as string) {
  * @throws {Error} kind "ngs.bed" when the compressor exits non-zero; as
  *   `source.create` when the target cannot be opened
  */
-export func writeAll(path as string, ivs as list of intervals.Interval) {
+export func writeAll(path as string, ivs as list of intervals.Interval) as null {
     def k as source.Sink init source.create($path);
     errdefer quietCloseSink($k);
     for (def iv in $ivs) {
@@ -275,7 +275,7 @@ export func writeAll(path as string, ivs as list of intervals.Interval) {
  * @param k {source.Sink} an open sink
  * @param iv {Interval} feature to write
  */
-export func write(k as source.Sink, iv as intervals.Interval) {
+export func write(k as source.Sink, iv as intervals.Interval) as null {
     source.writeLine($k, format($iv));
 }
 

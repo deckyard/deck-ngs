@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Interval arithmetic over genomic features, bedtools-lite.
@@ -74,7 +74,7 @@ export def struct Interval {
  * @return {Interval} the interval, name "", score 0.0, strand "."
  * @throws {Error} kind "ngs.intervals" as `named`
  */
-export func make(chrom as string, start as int, end as int) {
+export func make(chrom as string, start as int, end as int) as Interval {
     return named($chrom, $start, $end, "", 0.0, ".");
 }
 
@@ -99,7 +99,7 @@ export func named(
     end as int,
     name as string,
     score as float,
-    strand as string) {
+    strand as string) as Interval {
     if ($start < 0 or $end < 0) {
         core.fail("intervals", "negative coordinate in " + $chrom);
     }
@@ -137,7 +137,7 @@ export func named(
  * @param iv {Interval} the interval
  * @return {int} `end - start`, in bases
  */
-export func length(iv as Interval) {
+export func length(iv as Interval) as int {
     return $iv.end - $iv.start;
 }
 
@@ -150,7 +150,7 @@ export func length(iv as Interval) {
  * @param b {Interval} second interval
  * @return {bool} true when they share a base on the same chromosome
  */
-export func overlaps(a as Interval, b as Interval) {
+export func overlaps(a as Interval, b as Interval) as bool {
     if ($a.chrom != $b.chrom) {
         return false;
     }
@@ -164,7 +164,7 @@ export func overlaps(a as Interval, b as Interval) {
  * @param b {Interval} second interval
  * @return {int} shared bases, 0 when they do not overlap
  */
-export func overlapLength(a as Interval, b as Interval) {
+export func overlapLength(a as Interval, b as Interval) as int {
     if (not overlaps($a, $b)) {
         return 0;
     }
@@ -178,7 +178,7 @@ export func overlapLength(a as Interval, b as Interval) {
  * @param inner {Interval} contained interval
  * @return {bool} true when `inner` lies within `outer`, ends included
  */
-export func contains(outer as Interval, inner as Interval) {
+export func contains(outer as Interval, inner as Interval) as bool {
     if ($outer.chrom != $inner.chrom) {
         return false;
     }
@@ -194,7 +194,7 @@ export func contains(outer as Interval, inner as Interval) {
  * @throws {Error} kind "ngs.intervals" when the two do not overlap (book-ended,
  *   or on different chromosomes)
  */
-export func intersection(a as Interval, b as Interval) {
+export func intersection(a as Interval, b as Interval) as Interval {
     if (not overlaps($a, $b)) {
         core.fail("intervals", "cannot intersect non-overlapping intervals");
     }
@@ -215,7 +215,7 @@ export func intersection(a as Interval, b as Interval) {
  * @param iv {Interval} the interval
  * @return {string} a key that sorts as text in `sort` order
  */
-export func sortKey(iv as Interval) {
+export func sortKey(iv as Interval) as string {
     return $iv.chrom + core.TAB + core.padNum($iv.start, KEY_WIDTH) + core.TAB +
         core.padNum($iv.end, KEY_WIDTH);
 }
@@ -229,7 +229,7 @@ export func sortKey(iv as Interval) {
  * @param ivs {list of Interval} intervals to sort
  * @return {list of Interval} the intervals in sort order
  */
-export func sort(ivs as list of Interval) {
+export func sort(ivs as list of Interval) as list of Interval {
     if (isSorted($ivs)) {
         return $ivs;
     }
@@ -280,7 +280,7 @@ func isSorted(ivs as list of Interval) {
  * @return {list of Interval} sorted, disjoint intervals; name "", score 0.0,
  *   strand "."
  */
-export func merge(ivs as list of Interval, maxGap as int) {
+export func merge(ivs as list of Interval, maxGap as int) as list of Interval {
     def ordered as list of Interval init sort($ivs);
     def out as list of Interval init [];
     if (len($ordered) == 0) {
@@ -312,7 +312,7 @@ export func merge(ivs as list of Interval, maxGap as int) {
  * @param ivs {list of Interval} intervals in any order
  * @return {int} bases in the union of the input
  */
-export func totalLength(ivs as list of Interval) {
+export func totalLength(ivs as list of Interval) as int {
     def merged as list of Interval init merge($ivs, 0);
     def total as int init 0;
     for (def i in 0..len($merged)) {
@@ -332,7 +332,7 @@ export func totalLength(ivs as list of Interval) {
  * @param b {list of Interval} target intervals
  * @return {list of Interval} shared regions, in sorted query order
  */
-export func intersect(a as list of Interval, b as list of Interval) {
+export func intersect(a as list of Interval, b as list of Interval) as list of Interval {
     def qs as list of Interval init sort($a);
     def ts as list of Interval init sort($b);
     def hits as Pairs init overlapPairs($qs, $ts);
@@ -360,7 +360,7 @@ export func intersect(a as list of Interval, b as list of Interval) {
  * @param b {list of Interval} target intervals
  * @return {list of int} one count per interval of `sort(a)`, in that order
  */
-export func countOverlaps(a as list of Interval, b as list of Interval) {
+export func countOverlaps(a as list of Interval, b as list of Interval) as list of int {
     def qs as list of Interval init sort($a);
     def ts as list of Interval init sort($b);
     def hits as Pairs init overlapPairs($qs, $ts);
@@ -454,7 +454,7 @@ func overlapPairs(qs as list of Interval, ts as list of Interval) {
  * @param b {list of Interval} target intervals
  * @return {list of int} covered bases per interval of `sort(a)`, in that order
  */
-export func coverage(a as list of Interval, b as list of Interval) {
+export func coverage(a as list of Interval, b as list of Interval) as list of int {
     def qs as list of Interval init sort($a);
     def ts as list of Interval init merge($b, 0);
     def out as list of int init [];
@@ -486,7 +486,7 @@ export func coverage(a as list of Interval, b as list of Interval) {
  * @return {list of Interval} remaining pieces, sorted, with the query's name,
  *   score and strand
  */
-export func subtract(a as list of Interval, b as list of Interval) {
+export func subtract(a as list of Interval, b as list of Interval) as list of Interval {
     def qs as list of Interval init sort($a);
     def ts as list of Interval init merge($b, 0);
     def out as list of Interval init [];
@@ -542,7 +542,7 @@ func clipPieces(q as Interval, ts as list of Interval, from as int) {
  * @param sizes {map of string to int} chromosome name to length
  * @return {list of Interval} uncovered regions, sorted, unnamed
  */
-export func complement(ivs as list of Interval, sizes as map of string to int) {
+export func complement(ivs as list of Interval, sizes as map of string to int) as list of Interval {
     def merged as list of Interval init merge($ivs, 0);
     def names as list of string init lists.sort(maps.keys($sizes));
     def out as list of Interval init [];
@@ -582,7 +582,7 @@ export func complement(ivs as list of Interval, sizes as map of string to int) {
  * @return {Interval} the grown interval
  * @throws {Error} kind "ngs.intervals" when negative growth inverts it
  */
-export func slop(iv as Interval, left as int, right as int, limit as int) {
+export func slop(iv as Interval, left as int, right as int, limit as int) as Interval {
     def start as int init $iv.start - $left;
     if ($start < 0) {
         $start = 0;
@@ -603,7 +603,7 @@ export func slop(iv as Interval, left as int, right as int, limit as int) {
  * @return {map of string to list of Interval} sorted intervals per chromosome,
  *   keys in sort order
  */
-export func byChromosome(ivs as list of Interval) {
+export func byChromosome(ivs as list of Interval) as map of string to list of Interval {
     def ordered as list of Interval init sort($ivs);
     def out as map of string to list of Interval init {};
     def current as string init "";
@@ -630,7 +630,7 @@ export func byChromosome(ivs as list of Interval) {
  * @param iv {Interval} the interval
  * @return {string} tab-delimited `chrom start end`, no trailing newline
  */
-export func toBed3(iv as Interval) {
+export func toBed3(iv as Interval) as string {
     return $iv.chrom + core.TAB + core.padNum($iv.start, 1) + core.TAB + core.padNum($iv.end, 1);
 }
 

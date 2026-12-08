@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming read QC over FASTQ, FastQC-lite. One pass gives read and base
@@ -130,7 +130,7 @@ export def struct Report {
  *
  * @return {Options} an explicitly populated option set
  */
-export func options() {
+export func options() as Options {
     def adapters as list of string init [];
     return Options{
         maxReads: 0,
@@ -149,7 +149,7 @@ export func options() {
  *
  * @return {list of string} TruSeq, Nextera, small-RNA and poly-G probes
  */
-export func defaultAdapters() {
+export func defaultAdapters() as list of string {
     return [ADAPTER_TRUSEQ, ADAPTER_NEXTERA, ADAPTER_SMALL_RNA, ARTEFACT_POLY_G];
 }
 
@@ -169,7 +169,7 @@ export func defaultAdapters() {
  *   or a quality character decodes outside Phred 0-93 (usually the wrong
  *   offset)
  */
-export func analyze(path as string, opts as Options) {
+export func analyze(path as string, opts as Options) as Report {
     def cfg as Options init normalize($opts);
     def r as fastq.Reader init fastq.open($path);
     errdefer quietClose($r);
@@ -252,7 +252,7 @@ export func analyze(path as string, opts as Options) {
  * @param rep {Report} completed report
  * @return {float} mean quality, 0.0 when nothing was sampled
  */
-export func meanQuality(rep as Report) {
+export func meanQuality(rep as Report) as float {
     if ($rep.bases == 0) {
         return 0.0;
     }
@@ -269,7 +269,7 @@ export func meanQuality(rep as Report) {
  * @param rep {Report} completed report
  * @return {float} percentage in [0, 100], 0.0 when nothing was sampled
  */
-export func q30Percent(rep as Report) {
+export func q30Percent(rep as Report) as float {
     if ($rep.bases == 0) {
         return 0.0;
     }
@@ -286,7 +286,7 @@ export func q30Percent(rep as Report) {
  * @param rep {Report} completed report
  * @return {float} percentage in [0, 100], 0.0 when nothing was sampled
  */
-export func gcPercent(rep as Report) {
+export func gcPercent(rep as Report) as float {
     if ($rep.bases == 0) {
         return 0.0;
     }
@@ -299,7 +299,7 @@ export func gcPercent(rep as Report) {
  * @param rep {Report} completed report
  * @return {float} mean length, 0.0 when nothing was sampled
  */
-export func meanLength(rep as Report) {
+export func meanLength(rep as Report) as float {
     if ($rep.sampled == 0) {
         return 0.0;
     }
@@ -313,7 +313,7 @@ export func meanLength(rep as Report) {
  * @return {list of float} mean quality per 0-based position, empty when
  *   `perBase` was off
  */
-export func perBaseMean(rep as Report) {
+export func perBaseMean(rep as Report) as list of float {
     def out as list of float init [];
     for (def i in 0..len($rep.perBaseSum)) {
         if ($rep.perBaseCount[$i] == 0) {
@@ -332,7 +332,7 @@ export func perBaseMean(rep as Report) {
  * @param rep {Report} completed report
  * @return {string} a multi-line report, newline-terminated
  */
-export func summary(rep as Report) {
+export func summary(rep as Report) as string {
     def out as string init "";
     $out = $out + io.sprintf("reads seen      %d\n", $rep.reads);
     $out = $out + io.sprintf("reads sampled   %d\n", $rep.sampled);

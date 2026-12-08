@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming FASTQ reading, writing and per-record accessors. A `Reader` is a
@@ -77,7 +77,7 @@ def const NOT_QUALITY as string init "[^!-~]";
  * @throws {Error} kind "ngs.source" when the file is missing, or is gzipped and
  *   the host lacks `exec`
  */
-export func open(path as string) {
+export func open(path as string) as Reader {
     return Reader{src: source.open($path), ahead: channel.make(1)};
 }
 
@@ -87,7 +87,7 @@ export func open(path as string) {
  *
  * @return {Reader} an open cursor over stdin
  */
-export func openStdin() {
+export func openStdin() as Reader {
     return Reader{src: source.openStdin(), ahead: channel.make(1)};
 }
 
@@ -101,8 +101,8 @@ export func openStdin() {
  * @param r {Reader} an open cursor
  * @return {bool} false at end of stream, or when only blank lines remain
  */
-export func hasNext(r as Reader) {
-    if (channel.len($r.ahead) > 0) {
+export func hasNext(r as Reader) as bool {
+    if (channel.size($r.ahead) > 0) {
         return true;
     }
     while (not fs.eof($r.src.file)) {
@@ -126,12 +126,12 @@ export func hasNext(r as Reader) {
  *   malformed header or separator, a sequence/quality length mismatch or a
  *   quality byte outside `!`..`~`, naming the header
  */
-export func next(r as Reader) {
+export func next(r as Reader) as Read {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
     # call into another module costs more than the read itself.
     def header as string init "";
     try {
-        if (channel.len($r.ahead) > 0) {
+        if (channel.size($r.ahead) > 0) {
             $header = channel.recv($r.ahead);
         } else {
             $header = fs.readLine($r.src.file);
@@ -159,7 +159,7 @@ export func next(r as Reader) {
  * @param r {Reader} cursor to close
  * @return {int} the decompressor's exit code, 0 when uncompressed
  */
-export func close(r as Reader) {
+export func close(r as Reader) as int {
     return source.close($r.src);
 }
 
@@ -169,7 +169,7 @@ export func close(r as Reader) {
  * @param r {Reader} cursor to close, already read to exhaustion
  * @throws {Error} kind "ngs.source" on a truncated or corrupt gzip stream
  */
-export func closeStrict(r as Reader) {
+export func closeStrict(r as Reader) as null {
     source.closeStrict($r.src);
 }
 
@@ -185,7 +185,7 @@ export func closeStrict(r as Reader) {
  *   outside `!`..`~` (33..126), or sequence and quality differ in length in
  *   bytes
  */
-export func parse(header as string, seq as string, plus as string, qual as string) {
+export func parse(header as string, seq as string, plus as string, qual as string) as Read {
     if (not strings.startsWith($header, "@")) {
         core.fail("fastq", "record header must start with '@', got: " + $header);
     }
@@ -217,7 +217,7 @@ export func parse(header as string, seq as string, plus as string, qual as strin
  *   itself: whitespace in `id`, CR or LF in `desc`, tab, CR or LF in `seq`, a
  *   quality byte outside `!`..`~`, or `seq` and `qual` of different byte length
  */
-export func format(rec as Read) {
+export func format(rec as Read) as string {
     checkHeader($rec);
     checkSequence($rec);
     checkQuality($rec.qual, $rec.id);
@@ -236,7 +236,7 @@ export func format(rec as Read) {
  * @throws {Error} kind "ngs.fastq" on whitespace in `id`, CR or LF in `desc`, or
  *   tab, CR or LF in `seq`
  */
-export func toFasta(rec as Read) {
+export func toFasta(rec as Read) as string {
     checkHeader($rec);
     checkSequence($rec);
     return ">" + headerOf($rec) + "\n" + $rec.seq + "\n";
@@ -292,7 +292,7 @@ func checkQuality(qual as string, label as string) {
  * @param rec {Read} the record
  * @return {string} header without its leading marker
  */
-export func headerOf(rec as Read) {
+export func headerOf(rec as Read) as string {
     if (len($rec.desc) == 0) {
         return $rec.id;
     }
@@ -305,7 +305,7 @@ export func headerOf(rec as Read) {
  * @param k {source.Sink} an open sink
  * @param rec {Read} record to write
  */
-export func write(k as source.Sink, rec as Read) {
+export func write(k as source.Sink, rec as Read) as null {
     source.writeText($k, format($rec));
 }
 
@@ -315,7 +315,7 @@ export func write(k as source.Sink, rec as Read) {
  * @param rec {Read} the record
  * @return {int} length in bases
  */
-export func length(rec as Read) {
+export func length(rec as Read) as int {
     return len($rec.seq);
 }
 
@@ -326,7 +326,7 @@ export func length(rec as Read) {
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {list of int} one Phred score per base
  */
-export func qualities(rec as Read, offset as int) {
+export func qualities(rec as Read, offset as int) as list of int {
     def raw as bytes init encoding.encode("utf-8", $rec.qual);
     def out as list of int init [];
     for (def i in 0..len($raw)) {
@@ -345,7 +345,7 @@ export func qualities(rec as Read, offset as int) {
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {float} mean quality, 0.0 for an empty read
  */
-export func meanQuality(rec as Read, offset as int) {
+export func meanQuality(rec as Read, offset as int) as float {
     if (len($rec.qual) == 0) {
         return 0.0;
     }
@@ -364,7 +364,7 @@ export func meanQuality(rec as Read, offset as int) {
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {int} minimum quality, -1 for an empty read
  */
-export func minQuality(rec as Read, offset as int) {
+export func minQuality(rec as Read, offset as int) as int {
     if (len($rec.qual) == 0) {
         return -1;
     }
@@ -385,7 +385,7 @@ export func minQuality(rec as Read, offset as int) {
  * @param rec {Read} the record
  * @return {float} percentage in [0, 100], 0.0 for an empty read
  */
-export func gcPercent(rec as Read) {
+export func gcPercent(rec as Read) as float {
     if (len($rec.seq) == 0) {
         return 0.0;
     }
@@ -398,7 +398,7 @@ export func gcPercent(rec as Read) {
  * @param rec {Read} the record
  * @return {int} count of N and n
  */
-export func ambiguousCount(rec as Read) {
+export func ambiguousCount(rec as Read) as int {
     return core.nCount($rec.seq);
 }
 
@@ -411,7 +411,7 @@ export func ambiguousCount(rec as Read) {
  * @return {Read} a record over the half-open range, id and desc preserved
  * @throws {Error} kind "ngs.fastq" when the range is outside the read or inverted
  */
-export func subseq(rec as Read, start as int, end as int) {
+export func subseq(rec as Read, start as int, end as int) as Read {
     if ($start < 0 or $end > len($rec.seq) or $start > $end) {
         core.fail("fastq", "subseq range out of bounds for read: " + $rec.id);
     }
@@ -429,7 +429,7 @@ export func subseq(rec as Read, start as int, end as int) {
  * @param rec {Read} the record
  * @return {Read} the reverse-complemented record
  */
-export func reverseComplement(rec as Read) {
+export func reverseComplement(rec as Read) as Read {
     def qs as list of string init strings.chars($rec.qual);
     def flipped as list of string init [];
     def i as int init len($qs) - 1;

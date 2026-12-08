@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Shared primitives: error construction, Go-speed counting, tab-delimited
@@ -40,7 +40,7 @@ def const PAD_ZEROS as string init "0000000000000000000";
  * @param message {string} human-readable detail
  * @throws {Error} kind "ngs.<what>", always
  */
-export func fail(what as string, message as string) {
+export func fail(what as string, message as string) as null {
     throw Error{kind: ERROR_KIND + "." + $what, message: $message, file: "", line: 0, col: 0};
 }
 
@@ -55,7 +55,7 @@ export func fail(what as string, message as string) {
  * @param needle {string} substring to count
  * @return {int} number of occurrences, 0 when `needle` is empty
  */
-export func countIn(haystack as string, needle as string) {
+export func countIn(haystack as string, needle as string) as int {
     if (len($needle) == 0) {
         return 0;
     }
@@ -75,7 +75,7 @@ export func countIn(haystack as string, needle as string) {
  * @return {int} the parsed value
  * @throws {Error} kind "ngs.<what>" when the text is not an integer
  */
-export func parseInt(what as string, label as string, raw as string) {
+export func parseInt(what as string, label as string, raw as string) as int {
     try {
         return convert.toInt($raw);
     } catch (e) {
@@ -93,7 +93,7 @@ export func parseInt(what as string, label as string, raw as string) {
  * @return {float} the parsed value
  * @throws {Error} kind "ngs.<what>" when the text is not a number
  */
-export func parseFloat(what as string, label as string, raw as string) {
+export func parseFloat(what as string, label as string, raw as string) as float {
     try {
         return convert.toFloat($raw);
     } catch (e) {
@@ -117,7 +117,7 @@ export func parseFloat(what as string, label as string, raw as string) {
  * @throws {Error} always: `e` itself when its kind starts with "ngs.", else kind
  *   "ngs.<what>" with the record appended to the message
  */
-export func reraise(what as string, line as string, e as Error) {
+export func reraise(what as string, line as string, e as Error) as null {
     if (strings.startsWith($e.kind, ERROR_KIND + ".")) {
         throw $e;
     }
@@ -130,7 +130,7 @@ export func reraise(what as string, line as string, e as Error) {
  * @param line {string} one record, newline already stripped
  * @return {list of string} the fields; never empty
  */
-export func splitTab(line as string) {
+export func splitTab(line as string) as list of string {
     return strings.split($line, TAB);
 }
 
@@ -144,7 +144,7 @@ export func splitTab(line as string) {
  * @param fallback {string} value for a missing column
  * @return {string} the column, or `fallback`
  */
-export func field(fields as list of string, i as int, fallback as string) {
+export func field(fields as list of string, i as int, fallback as string) as string {
     if ($i < 0 or $i >= len($fields)) {
         return $fallback;
     }
@@ -161,7 +161,7 @@ export func field(fields as list of string, i as int, fallback as string) {
  * @return {int} the parsed column, or `fallback`
  * @throws {Error} kind "ngs.<what>" when the column is present but not an integer
  */
-export func intField(what as string, fields as list of string, i as int, fallback as int) {
+export func intField(what as string, fields as list of string, i as int, fallback as int) as int {
     def raw as string init field($fields, $i, "");
     if (len($raw) == 0 or $raw == ".") {
         return $fallback;
@@ -179,7 +179,11 @@ export func intField(what as string, fields as list of string, i as int, fallbac
  * @return {float} the parsed column, or `fallback`
  * @throws {Error} kind "ngs.<what>" when the column is present but not a number
  */
-export func floatField(what as string, fields as list of string, i as int, fallback as float) {
+export func floatField(
+    what as string,
+    fields as list of string,
+    i as int,
+    fallback as float) as float {
     def raw as string init field($fields, $i, "");
     if (len($raw) == 0 or $raw == ".") {
         return $fallback;
@@ -194,7 +198,7 @@ export func floatField(what as string, fields as list of string, i as int, fallb
  * @param marker {string} comment prefix, e.g. "#" or "@"
  * @return {bool} true for a blank or whitespace-only line, or one starting with `marker`
  */
-export func isSkippable(line as string, marker as string) {
+export func isSkippable(line as string, marker as string) as bool {
     if (len(strings.trim($line)) == 0) {
         return true;
     }
@@ -211,7 +215,7 @@ export func isSkippable(line as string, marker as string) {
  * @param width {int} minimum number of digits
  * @return {string} the digits, zero-padded on the left
  */
-export func padNum(n as int, width as int) {
+export func padNum(n as int, width as int) as string {
     if ($n < 0) {
         return convert.toString($n);
     }
@@ -238,7 +242,7 @@ export func padNum(n as int, width as int) {
  * @param s {string} literal value to quote
  * @return {string} shell-safe token including its surrounding quotes
  */
-export func shellQuote(s as string) {
+export func shellQuote(s as string) as string {
     return "'" + strings.replace($s, "'", "'\\''") + "'";
 }
 
@@ -251,7 +255,7 @@ export func shellQuote(s as string) {
  * @param seq {string} nucleotide sequence
  * @return {string} reverse complement, case preserved
  */
-export func reverseComplement(seq as string) {
+export func reverseComplement(seq as string) as string {
     def out as list of string init [];
     def cs as list of string init strings.chars($seq);
     def i as int init len($cs) - 1;
@@ -268,7 +272,7 @@ export func reverseComplement(seq as string) {
  * @param b {string} one-character base
  * @return {string} complementary base, or `b` when it has none
  */
-export func complementBase(b as string) {
+export func complementBase(b as string) as string {
     match ($b) {
         when "A" { return "T"; }
         when "C" { return "G"; }
@@ -308,7 +312,7 @@ export func complementBase(b as string) {
  * @param seq {string} nucleotide sequence
  * @return {int} number of G, C, g and c characters
  */
-export func gcCount(seq as string) {
+export func gcCount(seq as string) as int {
     return countIn($seq, "G") + countIn($seq, "C") + countIn($seq, "g") + countIn($seq, "c");
 }
 
@@ -318,7 +322,7 @@ export func gcCount(seq as string) {
  * @param seq {string} nucleotide sequence
  * @return {int} number of N and n characters
  */
-export func nCount(seq as string) {
+export func nCount(seq as string) as int {
     return countIn($seq, "N") + countIn($seq, "n");
 }
 
@@ -332,7 +336,7 @@ export func nCount(seq as string) {
  * @param name {string} program name, or a path containing a separator
  * @return {bool} true when a regular file of that name is found
  */
-export func hasTool(name as string) {
+export func hasTool(name as string) as bool {
     if (strings.contains($name, os.DIRSEP)) {
         return fs.isFile($name);
     }
@@ -360,7 +364,7 @@ export func hasTool(name as string) {
  * @param b {string} second path
  * @return {bool} true when both exist and resolve to the same file
  */
-export func sameFile(a as string, b as string) {
+export func sameFile(a as string, b as string) as bool {
     if (not fs.exists($a) or not fs.exists($b)) {
         return false;
     }

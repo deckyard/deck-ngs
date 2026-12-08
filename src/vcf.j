@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Streaming VCF reading and writing.
@@ -110,7 +110,7 @@ export def enum Next {
  * @return {Reader} an open cursor with `meta` and `samples` populated
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func open(path as string) {
+export func open(path as string) as Reader {
     def head as list of string init headerOf($path);
     return Reader{src: source.open($path), meta: metaOf($head), samples: samplesOf($head)};
 }
@@ -125,7 +125,7 @@ export func open(path as string) {
  *
  * @return {Reader} an open cursor over stdin, with an empty header
  */
-export func openStdin() {
+export func openStdin() as Reader {
     def none as list of string init [];
     return Reader{src: source.openStdin(), meta: $none, samples: $none};
 }
@@ -139,7 +139,7 @@ export func openStdin() {
  * @return {Next} `Record` with the variant, or `Done` at end of stream
  * @throws {Error} as `parse`
  */
-export func next(r as Reader) {
+export func next(r as Reader) as Next {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
     # call into another module costs more than the read itself.
     while (not fs.eof($r.src.file)) {
@@ -157,7 +157,7 @@ export func next(r as Reader) {
  * @param r {Reader} cursor to close
  * @return {int} the decompressor's exit code, 0 when uncompressed
  */
-export func close(r as Reader) {
+export func close(r as Reader) as int {
     return source.close($r.src);
 }
 
@@ -167,7 +167,7 @@ export func close(r as Reader) {
  * @param r {Reader} cursor to close, already read to exhaustion
  * @throws {Error} kind "ngs.source" on a truncated or corrupt gzip stream
  */
-export func closeStrict(r as Reader) {
+export func closeStrict(r as Reader) as null {
     source.closeStrict($r.src);
 }
 
@@ -179,7 +179,7 @@ export func closeStrict(r as Reader) {
  * @return {list of string} every leading `#` line, in file order
  * @throws {Error} kind "ngs.source" when the file is missing
  */
-export func headerOf(path as string) {
+export func headerOf(path as string) as list of string {
     def s as source.Source init source.open($path);
     errdefer quietClose($s);
     def lines as list of string init [];
@@ -202,7 +202,7 @@ export func headerOf(path as string) {
  * @throws {Error} kind "ngs.vcf" on fewer than eight columns or a non-numeric
  *   POS or QUAL
  */
-export func parse(line as string) {
+export func parse(line as string) as Variant {
     try {
         return parseRow($line);
     } catch (e) {
@@ -276,7 +276,7 @@ func parseRow(line as string) {
  * @return {map of string to string} keys to values in column order, empty for "." or ""
  * @throws {Error} kind "ngs.vcf" when a key appears twice
  */
-export func parseInfo(text as string) {
+export func parseInfo(text as string) as map of string to string {
     def out as map of string to string init {};
     if ($text == MISSING or len($text) == 0) {
         return $out;
@@ -313,7 +313,7 @@ export func parseInfo(text as string) {
  * @param fallback {string} value for a missing key
  * @return {string} the value ("" for a flag), or `fallback`
  */
-export func info(v as Variant, key as string, fallback as string) {
+export func info(v as Variant, key as string, fallback as string) as string {
     if (not maps.has($v.info, $key)) {
         return $fallback;
     }
@@ -327,7 +327,7 @@ export func info(v as Variant, key as string, fallback as string) {
  * @param key {string} INFO key
  * @return {bool} true when present
  */
-export func hasInfo(v as Variant, key as string) {
+export func hasInfo(v as Variant, key as string) as bool {
     return maps.has($v.info, $key);
 }
 
@@ -339,7 +339,7 @@ export func hasInfo(v as Variant, key as string) {
  * @param v {Variant} the variant
  * @return {bool} true when passing
  */
-export func passed(v as Variant) {
+export func passed(v as Variant) as bool {
     return $v.filter == "PASS" or $v.filter == MISSING or len($v.filter) == 0;
 }
 
@@ -354,7 +354,7 @@ export func passed(v as Variant) {
  * @param v {Variant} the variant
  * @return {bool} true for an SNV
  */
-export func isSnv(v as Variant) {
+export func isSnv(v as Variant) as bool {
     if (len($v.ref) != 1 or len($v.alt) == 0 or not isBase($v.ref)) {
         return false;
     }
@@ -376,7 +376,7 @@ export func isSnv(v as Variant) {
  * @param v {Variant} the variant
  * @return {bool} true for an indel
  */
-export func isIndel(v as Variant) {
+export func isIndel(v as Variant) as bool {
     for (def a in $v.alt) {
         if (len($a) != len($v.ref) and isSequence($a)) {
             return true;
@@ -394,7 +394,11 @@ export func isIndel(v as Variant) {
  * @param fallback {string} value when the sample, key or trailing field is absent
  * @return {string} the value, or `fallback`
  */
-export func sampleValue(v as Variant, sampleIndex as int, key as string, fallback as string) {
+export func sampleValue(
+    v as Variant,
+    sampleIndex as int,
+    key as string,
+    fallback as string) as string {
     if ($sampleIndex < 0 or $sampleIndex >= len($v.samples)) {
         return $fallback;
     }
@@ -416,7 +420,7 @@ export func sampleValue(v as Variant, sampleIndex as int, key as string, fallbac
  * @param sampleIndex {int} zero-based index into the reader's `samples`
  * @return {string} the GT value as written, e.g. "0/1" or "1|0"; "./." when absent
  */
-export func genotype(v as Variant, sampleIndex as int) {
+export func genotype(v as Variant, sampleIndex as int) as string {
     return sampleValue($v, $sampleIndex, "GT", "./.");
 }
 
@@ -425,11 +429,11 @@ export func genotype(v as Variant, sampleIndex as int) {
  * `pos - 1` to that plus the length of `ref`.
  *
  * @param v {Variant} the variant
- * @return {Interval} the range, named by the id, QUAL as score (0.0 when
+ * @return {intervals.Interval} the range, named by the id, QUAL as score (0.0 when
  *   missing), strand "."
  * @throws {Error} kind "ngs.intervals" when `pos` is below 1
  */
-export func toInterval(v as Variant) {
+export func toInterval(v as Variant) as intervals.Interval {
     def start as int init $v.pos - 1;
     def score as float init $v.qual;
     if ($score < 0.0) {
@@ -450,7 +454,7 @@ export func toInterval(v as Variant) {
  * @throws {Error} kind "ngs.vcf" when a column (other than INFO, which is
  *   encoded) contains a tab, CR or LF, or as `formatInfo`
  */
-export func format(v as Variant) {
+export func format(v as Variant) as string {
     def id as string init $v.id;
     if (len($id) == 0) {
         $id = MISSING;
@@ -509,7 +513,7 @@ export func format(v as Variant) {
  * @throws {Error} kind "ngs.vcf" on an empty key or a key containing `;`, `=`,
  *   whitespace, CR or LF
  */
-export func formatInfo(entries as map of string to string) {
+export func formatInfo(entries as map of string to string) as string {
     def parts as list of string init [];
     for (def key in $entries) {
         if (len($key) == 0 or regex.matches("[;=\\s]", $key)) {
