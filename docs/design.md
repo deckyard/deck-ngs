@@ -163,11 +163,12 @@ datasets.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.29.0` (`channel.size`; the calls 0.29.0 removed use their newer forms): the UTF-8 codecs of `encoding.encode` / `decode`,
-  `strings.replicate` and `testing.assertThrowsArgs` arrived in 0.27.0.
-- `strings.count` (0.26.0), the native scan QC counts with.
+- Floor `>=0.29.0` (`channel.size`); it also covers the UTF-8 codecs of
+  `encoding.encode` / `decode`, `strings.replicate` and
+  `testing.assertThrowsArgs`.
+- `strings.count`, the native scan QC counts with.
 - `os.run`, `spawn` and `task.waitAll` for pipelines, `fs` line reads and
   `meta.hasCapability`.
-- A `spawn` copies every local in scope; `jennifer`'s planned M30.7
-  (capture only the locals a `spawn` body reads) would remove the need for
-  the one-job helper in `runParallel`.
+- A `spawn` copies only the enclosing locals its body names (M30.7, at the
+  0.29.0 floor), so `runParallel`'s one-job helper is no longer needed for
+  that; it stays as a plain function.
