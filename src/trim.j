@@ -429,7 +429,8 @@ export func truncate(rec as fastq.Read, maxLength as int) as fastq.Read {
  *
  * @param rec {Read} trimmed record
  * @param opts {Options} filters to apply; see `Options` for the zero value
- * @return {bool} true when the record should be kept * @throws {Error} kind "ngs.trim" when an adapter in `opts` is the empty string
+ * @return {bool} true when the record should be kept
+ * @throws {Error} kind "ngs.trim" when an adapter in `opts` is the empty string
  */
 export func keeps(rec as fastq.Read, opts as Options) as bool {
     def cfg as Options init normalize($opts);
