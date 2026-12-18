@@ -137,8 +137,8 @@ func testOpenStdinLeavesTheHeaderEmpty() {
 }
 
 func testInfoValuesArePercentEncodedAndDecoded() {
-    # VCF 4.3: a ';' inside a value used to end the entry, so "a;B=2" came back
-    # as NOTE=a plus a new key B.
+    # VCF 4.3: a raw ';' inside a value would end the entry, so "a;B=2" would
+    # come back as NOTE=a plus a new key B.
     def v as Variant init parse("chr1\t5\t.\tA\tG\t.\tPASS\tX=1");
     $v.info["NOTE"] = "a;B=2:50%\tx";
     def text as string init format($v);
@@ -175,8 +175,8 @@ func infoText(key as string) {
 }
 
 func testEmptyFormatAndFilterKeepColumnsInPlace() {
-    # FORMAT "." with a sample: the empty FORMAT used to be dropped, so the
-    # sample was written into the FORMAT column. An empty FILTER left an empty
+    # FORMAT "." with a sample: dropping the empty FORMAT would write the
+    # sample into the FORMAT column. An empty FILTER would leave an empty
     # column, which is not valid VCF.
     def line as string init "chr1\t5\t.\tA\tG\t.\t.\t.\t.\t0/1";
     def v as Variant init parse($line);

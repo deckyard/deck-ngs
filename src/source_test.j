@@ -114,9 +114,8 @@ func testPlainSinkRoundTrip() {
 }
 
 func testASecondCloseDoesNothing() {
-    # A second close returns 0 on every interpreter (Jennifer 0.27.0's
-    # `fs.close` threw on it, 0.28.0's does nothing), and a gzip source has
-    # released its FIFO and child at the first.
+    # A second close returns 0, and a gzip source has released its FIFO and
+    # child at the first.
     def p as string init tempPath(".fastq");
     fs.writeString($p, SAMPLE);
     def gz as string init $p + ".gz";
@@ -255,7 +254,7 @@ func stdinSource() {
 
 # Runs `name` on a task and returns the kind it threw, "none" when it returned,
 # or "timeout" when it was still blocked after 20 s. Used for calls whose
-# regression was a hang: an open on a FIFO that never gets its other end.
+# failure would be a hang: an open on a FIFO that never gets its other end.
 func kindWithin(name as string, arg as string) {
     def t as task of string init spawn {
         try {
@@ -281,8 +280,8 @@ func kindWithin(name as string, arg as string) {
 
 func testCreateGzipFailsFastOnAnUncreatableTarget() {
     # A regular file as the parent directory makes the target uncreatable
-    # (ENOTDIR) for every user, root included. The old command opened the
-    # target before the FIFO, died, and left our FIFO open waiting forever.
+    # (ENOTDIR) for every user, root included. A command that opened the
+    # target before the FIFO would die and leave our FIFO open waiting forever.
     def dir as string init fixtureDir();
     defer fs.removeAll($dir);
     def blocker as string init path.join($dir, "plain");
@@ -291,8 +290,8 @@ func testCreateGzipFailsFastOnAnUncreatableTarget() {
 }
 
 func testOpenRefusesAFifoInsteadOfLosingBytes() {
-    # Sniffing used to read (and drop) the first two bytes of a FIFO, then
-    # reopen it; with no writer the sniff itself blocked.
+    # Sniffing a FIFO would read (and drop) its first two bytes, then reopen
+    # it; with no writer the sniff itself would block.
     # System temp, not .ci-fixtures: some shared mounts (vboxsf) refuse FIFOs.
     def dir as string init fs.makeTempDir("", "ngssrc");
     defer fs.removeAll($dir);

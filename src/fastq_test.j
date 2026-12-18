@@ -128,8 +128,8 @@ func testOpenStdinWrapsTheStdinSource() {
 }
 
 func testTrailingBlankLinesAreSkipped() {
-    # LF and CRLF blank lines after the last record; hasNext used to report
-    # them as a record and next then failed with an empty header.
+    # LF and CRLF blank lines after the last record; hasNext must not report
+    # them as a record, or next fails with an empty header.
     def dir as string init fixtureDir();
     defer fs.removeAll($dir);
     def p as string init $dir + "/blank.fastq";
@@ -157,7 +157,7 @@ func testBlankLinesBeforeAHeaderAreSkipped() {
 }
 
 func testNextPastTheEndRaisesNgsFastq() {
-    # The header read sat outside the try, so this was a bare "runtime".
+    # The deck's kind, not a bare "runtime" from the header read.
     testing.assertThrows("pastTheEnd", "ngs.fastq");
 }
 
@@ -176,8 +176,8 @@ func parseQuality(seq as string, qual as string) {
 }
 
 func testQualityOutsidePrintableAsciiIsRejected() {
-    # 33..126 is the whole FASTQ alphabet. "é" is two bytes: it used to pass as
-    # one rune and decode to two scores (195-33, 169-33).
+    # 33..126 is the whole FASTQ alphabet. "é" is two bytes: passed as one
+    # rune it would decode to two scores (195-33, 169-33).
     testing.assertThrowsArgs("parseQuality", ["AC", "Ié"], "ngs.fastq");
     testing.assertThrowsArgs("parseQuality", ["AC", "I "], "ngs.fastq");
     testing.assertThrowsArgs("parseQuality", ["AC", "I\t"], "ngs.fastq");
@@ -196,7 +196,7 @@ func formatOf(id as string, desc as string, seq as string, qual as string) {
 }
 
 func testFormatRejectsFieldsThatBreakTheRecord() {
-    # Each of these used to be written and then read back as something else.
+    # Each of these would be written and then read back as something else.
     testing.assertThrowsArgs("formatOf", ["a b", "", "A", "I"], "ngs.fastq");
     testing.assertThrowsArgs("formatOf", ["x\nACGT\n+\nIIII\n@y", "", "A", "I"], "ngs.fastq");
     testing.assertThrowsArgs("formatOf", ["a", "note\n@z", "A", "I"], "ngs.fastq");

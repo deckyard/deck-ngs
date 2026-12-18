@@ -160,8 +160,8 @@ func testMultiValuedParentRoundTrips() {
 }
 
 func testRepeatedKeysJoinWithComma() {
-    # GTF repeats a key per value; GFF3 Dbxref written twice. Both used to keep
-    # only the last value.
+    # GTF repeats a key per value; GFF3 Dbxref written twice. Both keep every
+    # value, not only the last.
     def gtf as map of string to string init parseAttributes(
         "gene_id \"g\"; tag \"basic\"; tag \"CCDS\";");
     testing.assertEqual($gtf, {"gene_id": "g", "tag": "basic,CCDS"});
@@ -191,7 +191,7 @@ func testFormatRejectsFieldsThatBreakTheRecord() {
     testing.assertThrowsArgs("formatWith", ["chr1\n", "k", "v", STYLE_GFF3], "ngs.gff");
     testing.assertThrowsArgs("formatWith", ["chr1", "k=x", "v", STYLE_GFF3], "ngs.gff");
     testing.assertThrowsArgs("formatWith", ["chr1", "k x", "v", STYLE_GTF], "ngs.gff");
-    # GTF has no escape: a quote in a value used to inject a new attribute.
+    # GTF has no escape: a quote in a value would inject a new attribute.
     testing.assertThrowsArgs("formatWith", ["chr1", "note", "x\"; evil \"1", STYLE_GTF], "ngs.gff");
     testing.assertThrowsArgs("formatWith", ["chr1", "note", "x\ty", STYLE_GTF], "ngs.gff");
     # GFF3 escapes those instead.

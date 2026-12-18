@@ -112,7 +112,7 @@ func formatNamed(chrom as string, name as string) {
 }
 
 func testFormatRejectsTabsAndLineBreaks() {
-    # "a\tb" used to be written as two columns, shifting score and strand.
+    # "a\tb" would be written as two columns, shifting score and strand.
     testing.assertThrowsArgs("formatNamed", ["chr1", "a\tb"], "ngs.bed");
     testing.assertThrowsArgs("formatNamed", ["chr1", "a\nchr2\t5\t6"], "ngs.bed");
     testing.assertThrowsArgs("formatNamed", ["chr1\r", "a"], "ngs.bed");

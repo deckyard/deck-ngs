@@ -254,9 +254,8 @@ export func close(s as Source) as int {
     if ($s.piped and not fs.exists($s.helper)) {
         return 0;
     }
-    # The handle is read-only, so closing it loses nothing; the one failure
-    # is a handle closed before, which Jennifer 0.27.0 reports (kind
-    # "runtime") and 0.28.0 ignores. Either way the close goes on.
+    # The handle is read-only, so closing it loses nothing: a "runtime"
+    # failure is dropped and the close goes on.
     try {
         fs.close($s.file);
     } catch (e) {
@@ -351,9 +350,9 @@ export func createGzip(path as string) as Sink {
             "source",
             "streaming gzip output needs the `exec` capability (default jennifer binary)");
     }
-    # The shell used to open the target first: when that failed it exited
-    # without ever opening the FIFO, and our write-side open below waited for a
-    # reader forever. Create the target here, then let the shell open the FIFO
+    # A shell that opened the target first would exit on a failure there
+    # without ever opening the FIFO, and our write-side open below would wait
+    # for a reader forever. Create the target here, then let the shell open the FIFO
     # first, so a later failure surfaces as a broken pipe instead of a hang.
     try {
         fs.close(fs.open($path, "write"));
@@ -397,8 +396,7 @@ export func writeLine(k as Sink, line as string) as null {
  * Check the return value: non-zero means the `.gz` output is incomplete.
  *
  * A second close of a `.gz` sink does nothing and returns 0; one of a plain
- * sink follows `fs.close` (an error before Jennifer 0.28.0, nothing from it
- * on).
+ * sink follows `fs.close`, which does nothing.
  *
  * @param k {Sink} the sink to close
  * @return {int} the child's exit code, 0 when there is no child or a `.gz`

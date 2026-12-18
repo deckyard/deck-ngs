@@ -132,8 +132,9 @@ func samLine(cigar as string, seq as string) {
 }
 
 func testToIntervalWithoutReferenceSpanCoversOneBase() {
-    # POS 100 is 0-based 99. A "*" CIGAR used to take len(seq) (here 4) and a
-    # clip-only CIGAR the clipped bases; htslib's bam_endpos gives pos + 1.
+    # POS 100 is 0-based 99. A "*" CIGAR spans one base, not len(seq) (here
+    # 4), and a clip-only CIGAR not the clipped bases; htslib's bam_endpos gives
+    # pos + 1.
     def star as intervals.Interval init toInterval(samLine("*", "ACGT"));
     testing.assertEqual([$star.start, $star.end], [99, 100]);
     def clipped as intervals.Interval init toInterval(samLine("10S", "ACGTACGTAC"));

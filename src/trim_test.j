@@ -406,8 +406,8 @@ func phred33AsPhred64() {
 }
 
 func nonAsciiQuality() {
-    # 'é' is two bytes and not a quality character; read as bytes it shifted
-    # every later score and the keep length came out past the read end.
+    # 'é' is two bytes and not a quality character; read as bytes it would shift
+    # every later score and put the keep length past the read end.
     return qualityKeepLength("IIIIIIIé#", 20, 1, 33);
 }
 
