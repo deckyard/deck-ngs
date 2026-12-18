@@ -104,9 +104,8 @@ with one native regex match and raises `ngs.trim` on a character below the
 offset or above `~` (126): Phred+33 data read as Phred+64, or a non-ASCII
 byte. `clipQuality` also raises when the quality and sequence lengths differ,
 which a struct literal can produce; with the range check this makes the
-quality's length in bytes equal the read length. The check costs about 7 µs
-per read: `trim.run` with `trim.options()` over 20 000 reads of 150 bp went
-from 1.60 s to 1.74 s.
+quality's length in bytes equal the read length. The check is one native
+match per read and adds little to `trim.run`.
 
 ## Filtering
 
