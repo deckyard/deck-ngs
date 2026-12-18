@@ -37,9 +37,8 @@ on a warning and 0 on info. The scripts catch drift neither tool sees:
   struct fields, enum variants, constant values and docblock tags.
   `docs/.cheatsheet-todo`, when present, lists tolerated older gaps; it only
   shrinks.
-- `check-coverage.sh` fails when an export is never called from an overlay;
-  `tools/.coverage-todo` is its backlog. The remaining entry,
-  `source.createGzip`, can only be exercised by spawning `gzip`.
+- `check-coverage.sh` fails when an export is never called from an overlay.
+  Known gaps would go in `tools/.coverage-todo`; this deck has none.
 - `check-examples.sh` builds a FASTQ/BED/GFF3/SAM/VCF fixture set in
   `.ci-fixtures/` inside the checkout, runs each example against it with
   relative paths, and removes it. `examples/pipeline.j` drives external
@@ -53,11 +52,11 @@ whether it is a set of modules or a module with `include`d topics.
 ## Tests
 
 ```sh
-jennifer test src/qc_test.j              # one suite; there is no finer filter
+jennifer test src/qc_test.j              # one suite; --filter=REGEX for single tests
 for suite in src/*_test.j; do jennifer test "$suite"; done
 ```
 
-There are 172 tests in twelve overlays. They cover gzip round-trips through the
+There are 217 tests in twelve overlays. They cover gzip round-trips through the
 FIFO, interval operations against bedtools semantics, coordinate conversion in
 both directions, parser edge cases (minimal records, symbolic VCF alleles,
 `##FASTA` sections, partial adapters), QC values against hand-computed counts,
@@ -105,8 +104,8 @@ Three workflows, byte-identical across the deck repositories:
 
 Tests and docs run in containers, so a runner needs nothing installed.
 `tools/deck-lib.sh` picks the interpreter image from the floor: a floor at or
-below the newest release (0.25) runs on that release's image, here
-`ghcr.io/jennifer-language/jennifer:0.25`; a newer floor runs on `:dev`, which
+below the newest release runs on that release series' image, here
+`ghcr.io/jennifer-language/jennifer:0.29`; a newer floor runs on `:dev`, which
 bypasses the floor check. `JENNIFER_IMAGE` overrides the choice. The book uses
 `ghcr.io/jennifer-language/grimoire:latest`.
 

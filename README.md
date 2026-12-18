@@ -17,7 +17,7 @@ This deck is part of [Deckyard](https://github.com/deckyard), community decks fo
 ```yaml
 # deck.yaml
 decks:
-  "@deckyard/ngs": "^0.3.0"
+  "@deckyard/ngs": "^0.5.0"
 ```
 
 `jvc` vendors the deck's `src/` into `vendor/deckyard/ngs/`. Release archives

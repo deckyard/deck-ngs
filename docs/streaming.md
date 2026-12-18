@@ -63,8 +63,8 @@ Memory stays at one line regardless of file size, and decompression runs in C.
 `source.createGzip` does the same for output, with `gzip -c` reading the FIFO.
 It creates (truncates) the target itself first, raising `ngs.source` when that
 fails, and the child's shell opens the FIFO before the target. Opening the FIFO
-waits until the other end is open, so the old order - target first - hung for
-ever when the shell could not create the target and exited.
+waits until the other end is open, so opening the target first would hang
+for ever when the shell could not create the target and exited.
 
 The FIFO goes inside its own `0700` directory because creating it directly in
 the shared temp directory would mean reserving a name, deleting it and

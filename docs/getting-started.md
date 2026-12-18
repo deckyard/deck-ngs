@@ -5,7 +5,7 @@
 ```yaml
 # deck.yaml
 decks:
-  "@deckyard/ngs": "^0.3.0"
+  "@deckyard/ngs": "^0.5.0"
 ```
 
 The `@` in `@deckyard/ngs` is replaced by the vendor root, so the deck lands in
@@ -18,8 +18,8 @@ top-level directory. To vendor it by hand, strip both levels:
 
 ```sh
 mkdir -p vendor/deckyard/ngs
-tar -xzf deckyard-ngs-0.3.0.tar.gz -C vendor/deckyard/ngs \
-    --strip-components=2 deckyard-ngs-0.3.0/src
+tar -xzf deckyard-ngs-0.5.0.tar.gz -C vendor/deckyard/ngs \
+    --strip-components=2 deckyard-ngs-0.5.0/src
 ```
 
 The vendor root is resolved as `--vendor`, then `JENNIFER_VENDOR`, then the
@@ -38,8 +38,8 @@ import "@deckyard/ngs/qc.j" as qc;
 import "@deckyard/ngs/intervals.j" as intervals;
 ```
 
-The trailing `/` expands to the entry module, which holds the deck's name,
-version and host check. The working surface is in the submodules; import the
+The trailing `/` expands to the entry module, which holds the deck's name
+and host check. The working surface is in the submodules; import the
 ones you use.
 
 ## What the host needs
