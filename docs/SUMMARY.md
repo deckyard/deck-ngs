@@ -5,11 +5,14 @@
 # Getting started
 
 - [Installing and importing](getting-started.md)
+- [Scope](scope.md)
 - [Streaming large files](streaming.md)
 
 # Working with data
 
 - [Reading and writing formats](formats.md)
+
+- [SAM and VCF](formats-sam-vcf.md)
 - [Coordinate systems](coordinates.md)
 - [Interval arithmetic](intervals.md)
 - [Read quality control](qc.md)

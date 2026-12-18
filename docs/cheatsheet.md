@@ -1,7 +1,6 @@
 # Cheatsheet
 
-Every export, by module. Jennifer does not declare return types, so the
-`returns` column gives them. Every error is an `Error` whose `kind` is
+Every export, by module, with its return type in the `returns` column. Every error is an `Error` whose `kind` is
 `ngs.<module>` unless noted.
 
 ## `core`
@@ -230,7 +229,7 @@ GFF3 and GTF ([Formats](formats.md#gff3-and-gtf)). Errors are `ngs.gff`.
 
 ## `sam`
 
-SAM alignments ([Formats](formats.md#sam)). Errors are `ngs.sam`.
+SAM alignments ([Formats](formats-sam-vcf.md#sam)). Errors are `ngs.sam`.
 
 | constant | value | notes |
 | --- | --- | --- |
@@ -313,7 +312,7 @@ SAM alignments ([Formats](formats.md#sam)). Errors are `ngs.sam`.
 
 ## `vcf`
 
-VCF variants ([Formats](formats.md#vcf)). Errors are `ngs.vcf`.
+VCF variants ([Formats](formats-sam-vcf.md#vcf)). Errors are `ngs.vcf`.
 
 | constant | value | notes |
 | --- | --- | --- |
