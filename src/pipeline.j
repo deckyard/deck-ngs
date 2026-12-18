@@ -303,9 +303,7 @@ export func runParallel(jobs as list of Job, width as int) as list of Result {
 }
 
 /**
- * Start one job in its own task. `spawn` copies the scope it is written in, so
- * spawning here copies one job instead of `runParallel`'s whole job list and
- * the results gathered so far.
+ * Start one job in its own task.
  *
  * @param one {Job} the job to run
  * @return {task of Result} the running job
