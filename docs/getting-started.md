@@ -5,7 +5,7 @@
 ```yaml
 # deck.yaml
 decks:
-  "@deckyard/ngs": "^0.5.0"
+  "@deckyard/ngs": "^0.6.0"
 ```
 
 The `@` in `@deckyard/ngs` is replaced by the vendor root, so the deck lands in
@@ -18,8 +18,8 @@ top-level directory. To vendor it by hand, strip both levels:
 
 ```sh
 mkdir -p vendor/deckyard/ngs
-tar -xzf deckyard-ngs-0.5.0.tar.gz -C vendor/deckyard/ngs \
-    --strip-components=2 deckyard-ngs-0.5.0/src
+tar -xzf deckyard-ngs-0.6.0.tar.gz -C vendor/deckyard/ngs \
+    --strip-components=2 deckyard-ngs-0.6.0/src
 ```
 
 The vendor root is resolved as `--vendor`, then `JENNIFER_VENDOR`, then the
