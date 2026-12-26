@@ -64,6 +64,17 @@ timestamp resolution is coarser than a job's run time a whole pipeline can land
 in one tick. Re-running a current job costs time; skipping a stale one ships a
 wrong result without an error.
 
+A job that failed runs again even when it wrote its outputs. Before the
+command starts, each declared output gets a marker file beside it,
+`.<name>.ngs-incomplete`; it is removed when the command exits 0. A failure
+(tolerated or not), a crash or a cancelled pipeline leaves the marker, and an
+output with a marker does not count as finished. The outputs are never
+removed. When the output's directory does not exist yet, the marker goes into
+the nearest one that does. A name over 200 bytes is replaced by its SHA-256 in
+the marker. A marker that cannot be written raises
+`ngs.pipeline` before the command runs. Delete the marker to accept an output
+as it is.
+
 ```jennifer
 pipeline.needsRun($j);      # the decision on its own
 def res as pipeline.Result init pipeline.run($j);

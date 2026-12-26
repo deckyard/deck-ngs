@@ -56,7 +56,7 @@ jennifer test src/qc_test.j              # one suite; --filter=REGEX for single 
 for suite in src/*_test.j; do jennifer test "$suite"; done
 ```
 
-There are 217 tests in twelve overlays. They cover gzip round-trips through the
+There are 225 tests in twelve overlays. They cover gzip round-trips through the
 FIFO, interval operations against bedtools semantics, coordinate conversion in
 both directions, parser edge cases (minimal records, symbolic VCF alleles,
 `##FASTA` sections, partial adapters), QC values against hand-computed counts,

@@ -102,8 +102,8 @@ FASTQ records, reader and writer ([Formats](formats.md#fastq)). Errors are
 
 | field | notes |
 | --- | --- |
-| `id as string` | header up to the first space, without `@` |
-| `desc as string` | header after the first space, `""` when none |
+| `id as string` | header up to the first space or tab, without `@` |
+| `desc as string` | header after that space or tab, `""` when none |
 | `seq as string` | sequence |
 | `qual as string` | raw ASCII qualities `!`..`~`, same byte length as `seq` |
 
@@ -408,7 +408,7 @@ Errors are `ngs.intervals`. Set operations return results in the order of
 | `intervals.intersect(a, b)` | `list of Interval` | one per overlapping pair, `a`'s name (`bedtools intersect`) |
 | `intervals.countOverlaps(a, b)` | `list of int` | targets overlapping each query (`intersect -c`) |
 | `intervals.coverage(a, b)` | `list of int` | bases of each query covered by merged `b` |
-| `intervals.subtract(a, b)` | `list of Interval` | uncovered pieces of each query, names kept (`bedtools subtract`) |
+| `intervals.subtract(a, b)` | `list of Interval` | uncovered pieces of each query, names kept; a zero-length target has no effect |
 | `intervals.complement(ivs, sizes)` | `list of Interval` | gaps on the chromosomes in `sizes`, sorted; intervals past a size are clipped (`bedtools complement`) |
 | `intervals.slop(iv, left, right, limit)` | `Interval` | grown, clamped at 0 and at `limit` when `limit > 0` |
 | `intervals.byChromosome(ivs)` | `map of string to list of Interval` | sorted groups |
@@ -565,8 +565,8 @@ External tools ([Pipeline orchestration](pipelines.md)). Errors are
 | `pipeline.producing(j, outputs)` | `Job` | copy with `outputs` set |
 | `pipeline.feeding(j, text)` | `Job` | copy with `stdin` set |
 | `pipeline.tolerant(j)` | `Job` | copy with `allowFailure` set |
-| `pipeline.needsRun(j)` | `bool` | true without outputs, with an output missing, or with an input not older than the oldest output; raises on a missing input |
-| `pipeline.run(j)` | `Result` | skips an up-to-date job; raises without `exec` |
+| `pipeline.needsRun(j)` | `bool` | true without outputs, with an output missing or marked by a run that did not succeed, or with an input not older than the oldest output; raises on a missing input |
+| `pipeline.run(j)` | `Result` | skips an up-to-date job; marks each output `.<name>.ngs-incomplete` until the command exits 0; raises without `exec` |
 | `pipeline.runAll(jobs)` | `list of Result` | in order; raises at the first real failure |
 | `pipeline.runParallel(jobs, width)` | `list of Result` | waves of `width` (0 or less: `os.NCPU`), input order; does not check |
 | `pipeline.check(res)` | - | raises on a non-zero exit without `allowFailure` |

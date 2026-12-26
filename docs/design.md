@@ -92,6 +92,16 @@ replace. So the deck deliberately stays out of:
   timestamps make ties common and skipping a stale job is worse than
   re-running a current one. `runParallel` runs waves of at most `width`
   jobs; it does no dependency resolution.
+- **Unfinished outputs are marked before the job runs.** `pipeline.run`
+  writes `.<name>.ngs-incomplete` beside each declared output, starts the
+  command and removes the markers on exit 0; `needsRun` treats a marked output
+  as stale. Marking first covers a runner that is killed, which a marker written
+  after a failure does not. Deleting or renaming outputs would lose files that
+  existed before the run and did not come from the job. A marker for an output
+  whose directory does not exist goes into the nearest existing one, because
+  creating the directory would break tools that insist on doing so. A job
+  without a writable place for its marker is refused. Not covered: a runner
+  killed after its command replaced the directory that held the marker.
 - **Performance shapes.** QC counts characters with one native scan per
   batch (`DEFAULT_BATCH` records or `DEFAULT_BATCH_BASES` bases, whichever
   comes first); per-position quality cannot be counted that way and is
@@ -133,12 +143,11 @@ error struct.
 - `openGzipBuffered` holds the whole decompressed file in memory, so a small
   compressed input can expand without bound. Use it only on trusted, small
   files.
-- BED scores beyond 10^15 and coordinates at or past `MAX_COORDINATE` are
-  refused.
+- Coordinates at or past `MAX_COORDINATE` are refused.
 
 ## Testing and validation
 
-- Every module has an overlay; together they hold 217 tests. Fixtures are
+- Every module has an overlay; together they hold 225 tests. Fixtures are
   written at test time into a git-ignored directory in the checkout (or the
   system temporary directory for older tests and for FIFOs, which some
   shared folders refuse). There is no `testdata/`.

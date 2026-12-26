@@ -8,7 +8,8 @@
  * runs it, checks its exit status, and fans independent jobs out with `spawn`.
  *
  * - **Up-to-date checks.** A job whose outputs all exist and are newer than
- *   every input is skipped, so re-running a pipeline resumes it.
+ *   every input is skipped, so re-running a pipeline resumes it. A job that
+ *   failed or was interrupted runs again, whatever it left behind.
  * - **Fan-out with a cap.** `runParallel` runs jobs in waves of at most N,
  *   for when each job is itself a multi-threaded aligner.
  *
@@ -36,7 +37,15 @@ use meta;
 use path;
 use strings;
 use convert;
+use encoding;
+use hash;
 import "./core.j" as core;
+
+# Ending of the marker file that says a job has started and not succeeded.
+def const INCOMPLETE as string init ".ngs-incomplete";
+
+# Longest name in bytes put into a marker as it is; a file name holds 255.
+def const MAX_LABEL as int init 200;
 
 /**
  * One step of a pipeline.
@@ -172,8 +181,10 @@ export func tolerant(j as Job) as Job {
  * Whether a job still needs to run.
  *
  * A job with no declared outputs always runs. Otherwise it runs when an output
- * is missing, or when an input's mtime is at or after the oldest output's: a
- * tie counts as stale, since coarse filesystem timestamps make ties common.
+ * is missing, when an output still carries the marker of a run that did not
+ * succeed (see `run`), or when an input's mtime is at or after the oldest
+ * output's: a tie counts as stale, since coarse filesystem timestamps make ties
+ * common.
  *
  * @param j {Job} the job
  * @return {bool} true when the job is out of date
@@ -191,7 +202,7 @@ export func needsRun(j as Job) as bool {
     }
     def oldest as int init -1;
     for (def made in $j.outputs) {
-        if (not fs.exists($made)) {
+        if (not fs.exists($made) or isIncomplete($made)) {
             return true;
         }
         def stamp as int init fs.stat($made).mtimeNanos;
@@ -218,10 +229,15 @@ export func needsRun(j as Job) as bool {
  * Run one job, skipping it when `needsRun` says it is up to date. A non-zero
  * exit is returned, not raised; pass the result to `check`.
  *
+ * Before the command starts, each declared output gets a marker file beside it,
+ * `.<name>.ngs-incomplete`, removed when the command exits 0. A run that fails,
+ * with `allowFailure` too, or is interrupted leaves the marker, and the job runs
+ * again. The outputs themselves are never removed.
+ *
  * @param j {Job} job to run
  * @return {Result} what happened
- * @throws {Error} kind "ngs.pipeline" without the `exec` capability or when an
- *   input is missing
+ * @throws {Error} kind "ngs.pipeline" without the `exec` capability, when an
+ *   input is missing or when a marker cannot be written
  */
 export func run(j as Job) as Result {
     requireExec();
@@ -235,7 +251,14 @@ export func run(j as Job) as Result {
             allowFailure: $j.allowFailure
         };
     }
+    markIncomplete($j);
     def r as os.Result init execute($j);
+    if ($r.exitCode == 0) {
+        clearIncomplete($j);
+    } else {
+        # again: the command may have replaced the directory holding a marker
+        markIncomplete($j);
+    }
     return Result{
         name: $j.name,
         exitCode: $r.exitCode,
@@ -449,6 +472,94 @@ export func summary(results as list of Result) as string {
         $lines[] = io.sprintf("%s %s\n", statusOf($results[$i]), $results[$i].name);
     }
     return strings.join($lines, "");
+}
+
+/**
+ * The places an output's marker can be: beside the output, then in each
+ * directory above, with the path from there joined by `%`. The marker goes to
+ * the first directory that exists, since the job may create the others. A name
+ * over `MAX_LABEL` bytes is replaced by its SHA-256.
+ *
+ * @param output {string} a declared output
+ * @return {list of string} marker paths, nearest directory first
+ */
+func markerPaths(output as string) {
+    def target as string init path.clean($output);
+    def dir as string init path.dir($target);
+    def label as string init path.base($target);
+    def out as list of string init [];
+    while (true) { # lint-disable: L105
+        def named as string init $label;
+        def raw as bytes init encoding.encode("utf-8", $label);
+        if (len($raw) > MAX_LABEL) {
+            $named = encoding.toText("hex", hash.compute("sha256", $raw));
+        }
+        $out[] = path.join($dir, "." + $named + INCOMPLETE);
+        def up as string init path.dir($dir);
+        if ($up == $dir) {
+            break;
+        }
+        $label = path.base($dir) + "%" + $label;
+        $dir = $up;
+    }
+    return $out;
+}
+
+/**
+ * Whether an output carries the marker of a run that did not succeed.
+ *
+ * @param output {string} a declared output
+ * @return {bool} true when a marker exists
+ */
+func isIncomplete(output as string) {
+    for (def marker in markerPaths($output)) {
+        if (fs.exists($marker)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Write the marker of every declared output that has none.
+ *
+ * @param j {Job} the job about to run, or that failed
+ * @throws {Error} kind "ngs.pipeline" when a marker cannot be written
+ */
+func markIncomplete(j as Job) {
+    for (def made in $j.outputs) {
+        if (isIncomplete($made)) {
+            continue;
+        }
+        for (def marker in markerPaths($made)) {
+            if (not fs.isDir(path.dir($marker))) {
+                continue;
+            }
+            try {
+                fs.writeString($marker, "job " + $j.name + " has not finished " + $made + "\n");
+            } catch (e) {
+                core.fail(
+                    "pipeline",
+                    "job " + $j.name + " cannot write its marker " + $marker + ": " + $e.message);
+            }
+            break;
+        }
+    }
+}
+
+/**
+ * Remove the markers of a job that succeeded.
+ *
+ * @param j {Job} the job
+ */
+func clearIncomplete(j as Job) {
+    for (def made in $j.outputs) {
+        for (def marker in markerPaths($made)) {
+            if (fs.exists($marker)) {
+                fs.remove($marker);
+            }
+        }
+    }
 }
 
 /**

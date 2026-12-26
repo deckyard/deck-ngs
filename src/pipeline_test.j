@@ -7,6 +7,7 @@
  * Run with: jennifer test pipeline_test.j
  */
 use testing;
+use lists;
 
 func nowMillis() {
     def r as os.Result init os.run(["date", "+%s%3N"]);
@@ -331,4 +332,102 @@ func testSummaryRendersOneLinePerResult() {
     def got as string init summary([result(0, false), result(3, true), result(2, false), $skipped]);
     # Status padded to four characters, a space, the job name.
     testing.assertEqual($got, "ok   step\nwarn step\nfail step\nskip step\n");
+}
+
+# A job that appends a line to `log` and then runs `rest` in a shell.
+func logged(log as string, rest as string, outputs as list of string) {
+    def line as string init "echo x >> " + core.shellQuote($log) + "; " + $rest;
+    return producing(shell("logged", $line), $outputs);
+}
+
+func testAFailedJobThatWroteItsOutputRunsAgain() {
+    def dir as string init workDir("ngsfail");
+    defer cleanUp($dir);
+    def out as string init path.join($dir, "out.bam");
+    def log as string init path.join($dir, "log");
+    def write as string init "echo part > " + core.shellQuote($out);
+    def bad as Job init tolerant(logged($log, $write + "; exit 3", [$out]));
+    for (def i in 0..2) {
+        def res as Result init run($bad);
+        testing.assertEqual([$res.exitCode, strings.count(fs.readString($log), "x")], [3, $i + 1]);
+        testing.assertEqual($res.skipped, false);
+    }
+    # the partial output is kept, and a success clears the marker
+    testing.assertEqual(fs.readString($out), "part\n");
+    def good as Job init logged($log, $write, [$out]);
+    testing.assertEqual(run($good).skipped, false);
+    testing.assertEqual(run($good).skipped, true);
+    testing.assertEqual(lists.sort(fs.list($dir)), ["log", "out.bam"]);
+}
+
+func testAFailureLeavesAnOlderOutputAlone() {
+    def dir as string init workDir("ngsfail");
+    defer cleanUp($dir);
+    def input as string init path.join($dir, "in");
+    def out as string init path.join($dir, "out");
+    fs.writeString($out, "earlier");
+    fs.writeString($input, "new");
+    stamp($out, "2024-01-01T00:00:00Z");
+    stamp($input, "2024-01-01T00:00:01Z");
+    def j as Job init needing(producing(job("false", ["false"]), [$out]), [$input]);
+    testing.assertEqual(run($j).exitCode, 1);
+    testing.assertEqual(fs.readString($out), "earlier");
+    # stale input or not, the failed run still counts
+    stamp($out, "2024-01-01T00:00:02Z");
+    testing.assertEqual(needsRun($j), true);
+}
+
+func testAnInterruptedJobRunsAgain() {
+    # the state a runner killed while its command ran leaves: outputs written,
+    # some in a directory that did not exist when the job started
+    def dir as string init workDir("ngskill");
+    defer cleanUp($dir);
+    def outs as list of string init [path.join($dir, "a"), path.join($dir, "new/sub/b")];
+    def j as Job init producing(job("true", ["true"]), $outs);
+    markIncomplete($j);
+    fs.mkdirAll(path.join($dir, "new/sub"));
+    for (def o in $outs) {
+        fs.writeString($o, "x");
+        testing.assertEqual(needsRun(producing($j, [$o])), true);
+    }
+    testing.assertEqual(run($j).skipped, false);
+    testing.assertEqual(run($j).skipped, true);
+    testing.assertEqual(lists.sort(fs.list($dir)), ["a", "new"]);
+}
+
+func testAFailedJobThatReplacedItsDirectoryRunsAgain() {
+    def dir as string init workDir("ngsdir");
+    defer cleanUp($dir);
+    def sub as string init path.join($dir, "sub");
+    fs.mkdirAll($sub);
+    def q as string init core.shellQuote($sub);
+    def j as Job init producing(
+        shell("dir", "rm -rf " + $q + "; mkdir " + $q + "; echo x > " + $q + "/o; exit 1"),
+        [path.join($sub, "o")]);
+    testing.assertEqual(run($j).exitCode, 1);
+    testing.assertEqual(needsRun($j), true);
+}
+
+func unmarkable() {
+    return run(producing(job("true", ["true"]), ["/proc/ngs-out"]));
+}
+
+func testAMarkerThatCannotBeWrittenRaises() {
+    testing.assertThrows("unmarkable", "ngs.pipeline");
+}
+
+func testLongOutputPathsAreMarked() {
+    def dir as string init workDir("ngslong");
+    defer cleanUp($dir);
+    def long as string init path.join(
+        $dir,
+        strings.replicate("d", 200),
+        strings.replicate("e", 200));
+    def out as string init path.join($long, strings.replicate("f", 250));
+    def j as Job init producing(job("touch", ["touch", $out]), [$out]);
+    markIncomplete($j);
+    fs.mkdirAll($long);
+    testing.assertEqual(run($j).exitCode, 0);
+    testing.assertEqual(run($j).skipped, true);
+    testing.assertEqual(len(fs.list($long)), 1);
 }
