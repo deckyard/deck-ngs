@@ -126,6 +126,17 @@ func testSubtractLeavesUntouchedQuery() {
     testing.assertEqual($got[0].end, 10);
 }
 
+func testSubtractIgnoresAnEmptyTarget() {
+    # inside, at both ends, and beside a target that does cut
+    testing.assertEqual(subtract([iv("chr1", 3, 8)], [iv("chr1", 5, 5)]), [iv("chr1", 3, 8)]);
+    testing.assertEqual(
+        subtract([iv("chr1", 3, 8)], [iv("chr1", 3, 3), iv("chr1", 8, 8)]),
+        [iv("chr1", 3, 8)]);
+    testing.assertEqual(
+        subtract([iv("chr1", 3, 9)], [iv("chr1", 4, 4), iv("chr1", 6, 7)]),
+        [iv("chr1", 3, 6), iv("chr1", 7, 9)]);
+}
+
 func testComplementFillsGaps() {
     def xs as list of Interval init [iv("chr1", 10, 20), iv("chr1", 30, 40)];
     def sizes as map of string to int init {"chr1": 100};
@@ -352,4 +363,16 @@ func buildBadStrand() {
 
 func buildEmptyStrand() {
     return named("chr1", 0, 1, "", 0.0, "");
+}
+
+# A zero-length query (an insertion point) survives unless a target holds it.
+func testSubtractKeepsAnUncoveredZeroLengthQuery() {
+    def point as Interval init named("chr1", 5, 5, "p", 2.0, "-");
+    testing.assertEqual(subtract([$point], []), [$point]);
+    testing.assertEqual(subtract([$point], [iv("chr2", 0, 9), iv("chr1", 7, 9)]), [$point]);
+    testing.assertEqual(subtract([$point], [iv("chr1", 0, 5), iv("chr1", 6, 9)]), [$point]);
+    testing.assertEqual(subtract([$point], [iv("chr1", 5, 5)]), [$point]);
+    testing.assertEqual(subtract([$point], [iv("chr1", 0, 9)]), []);
+    # touching targets merge into one that holds the point
+    testing.assertEqual(subtract([$point], [iv("chr1", 0, 5), iv("chr1", 5, 9)]), []);
 }

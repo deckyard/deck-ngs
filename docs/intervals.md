@@ -63,7 +63,8 @@ reported.
 
 `subtract` splits a query with a target through its middle into two pieces and
 drops a fully covered query. Surviving pieces keep the query's name, score and
-strand.
+strand. A zero-length target has no effect; a zero-length query stays unless it
+lies inside a target.
 
 All four sort both sets, then sweep forward through the targets as the
 queries advance; a target ending before the current query starts cannot overlap

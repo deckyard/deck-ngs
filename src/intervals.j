@@ -479,7 +479,9 @@ export func coverage(a as list of Interval, b as list of Interval) as list of in
  * Remove from each query interval every base covered by the target set.
  *
  * As `bedtools subtract`. A fully covered query disappears; a query cut in the
- * middle yields two pieces.
+ * middle yields two pieces. A zero-length target covers no base, so it neither
+ * removes nor splits anything. A zero-length query is kept unless it lies
+ * inside a target, where `intersect` finds it.
  *
  * @param a {list of Interval} query intervals
  * @param b {list of Interval} intervals to remove
@@ -511,13 +513,20 @@ export func subtract(a as list of Interval, b as list of Interval) as list of In
  */
 func clipPieces(q as Interval, ts as list of Interval, from as int) {
     def pieces as list of Interval init [];
+    if ($q.start == $q.end) {
+        # advanceTo left the first target that ends past the query
+        if (not ($from < len($ts) and overlaps($q, $ts[$from]))) {
+            $pieces[] = named($q.chrom, $q.start, $q.end, $q.name, $q.score, $q.strand);
+        }
+        return $pieces;
+    }
     def at as int init $q.start;
     def k as int init $from;
     while ($k < len($ts) and $ts[$k].chrom == $q.chrom and $ts[$k].start < $q.end) {
         def edge as int init $ts[$k].start;
         def stop as int init $ts[$k].end;
         $k = $k + 1;
-        if ($stop <= $at or $edge >= $q.end) {
+        if ($stop <= $at or $edge >= $q.end or $edge == $stop) {
             continue;
         }
         if ($edge > $at) {
