@@ -55,7 +55,8 @@ is rejected. The record variant is `bed.Next.Feature`, `gff.Next.Record`,
 ## FASTQ
 
 `fastq.Read` holds `id`, `desc`, `seq` and `qual`. The header is split at the
-first space: `@r1 length=150` gives `id` `r1` and `desc` `length=150`.
+first space or tab: `@r1 length=150` gives `id` `r1` and `desc` `length=150`.
+`format` writes one space there.
 
 ```jennifer
 def rec as fastq.Read init fastq.parse("@r1 note", "ACGTN", "+", "IIII#");

@@ -41,8 +41,9 @@ export def const PHRED64 as int init 64;
 /**
  * One FASTQ record.
  *
- * @field id {string} read name: the header up to the first space, without `@`
- * @field desc {string} header text after the first space, "" when none
+ * @field id {string} read name: the header up to the first space or tab,
+ *   without `@`
+ * @field desc {string} header text after that space or tab, "" when none
  * @field seq {string} nucleotide sequence
  * @field qual {string} raw ASCII quality string, same length as `seq`, every
  *   byte in `!`..`~` (33..126)
@@ -202,6 +203,10 @@ export func parse(header as string, seq as string, plus as string, qual as strin
     }
     def rest as string init $header[1..];
     def cut as int init strings.indexOf($rest, " ");
+    def tab as int init strings.indexOf($rest, core.TAB);
+    if ($tab >= 0 and ($cut < 0 or $tab < $cut)) {
+        $cut = $tab;
+    }
     if ($cut < 0) {
         return Read{id: $rest, desc: "", seq: $seq, qual: $qual};
     }
@@ -209,7 +214,8 @@ export func parse(header as string, seq as string, plus as string, qual as strin
 }
 
 /**
- * Render a record as four-line FASTQ. The separator is always a bare `+`.
+ * Render a record as four-line FASTQ. The separator is always a bare `+`,
+ * and one space goes between `id` and `desc`, also when a tab was read there.
  *
  * @param rec {Read} the record
  * @return {string} four lines, newline-terminated

@@ -25,6 +25,14 @@ func testParseAndAccessors() {
     testing.assertEqual(headerOf($rec), "r1 extra info");
 }
 
+func testIdEndsAtTheFirstSpaceOrTab() {
+    def tagged as Read init parse("@r1\tBC:Z:AC\tRX:Z:G T", "A", "+", "I");
+    testing.assertEqual([$tagged.id, $tagged.desc], ["r1", "BC:Z:AC\tRX:Z:G T"]);
+    testing.assertEqual(format($tagged), "@r1 BC:Z:AC\tRX:Z:G T\nA\n+\nI\n");
+    def spaced as Read init parse("@r1 1:N:0\tBC:Z:AC", "A", "+", "I");
+    testing.assertEqual([$spaced.id, $spaced.desc], ["r1", "1:N:0\tBC:Z:AC"]);
+}
+
 func testQualityDecoding() {
     def rec as Read init parse("@r", "AC", "+", "I!");
     def qs as list of int init qualities($rec, PHRED33);
