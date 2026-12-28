@@ -14,10 +14,10 @@ This deck is part of [Deckyard](https://github.com/deckyard), community decks fo
 
 ## Install
 
-```yaml
-# deck.yaml
-decks:
-  "@deckyard/ngs": "^0.6.0"
+```toml
+# deck.toml
+[decks]
+"@deckyard/ngs" = "^0.6.0"
 ```
 
 `jvc` vendors the deck's `src/` into `vendor/deckyard/ngs/`. Release archives

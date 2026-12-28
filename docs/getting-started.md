@@ -2,16 +2,16 @@
 
 ## Installing
 
-```yaml
-# deck.yaml
-decks:
-  "@deckyard/ngs": "^0.6.0"
+```toml
+# deck.toml
+[decks]
+"@deckyard/ngs" = "^0.6.0"
 ```
 
 The `@` in `@deckyard/ngs` is replaced by the vendor root, so the deck lands in
 `vendor/deckyard/ngs/`, not `vendor/@deckyard/ngs/`. Only the deck's `src/` is
 vendored, and its contents go directly into that directory; `docs/`,
-`examples/`, `tools/` and `deck.yaml` stay behind.
+`examples/`, `tools/` and `deck.toml` stay behind.
 
 The release archive, `deckyard-ngs-<version>.tar.gz`, wraps `src/` in one
 top-level directory. To vendor it by hand, strip both levels:
@@ -26,7 +26,7 @@ The vendor root is resolved as `--vendor`, then `JENNIFER_VENDOR`, then the
 nearest `vendor/` directory above the program.
 
 Every file in `src/` carries a `# pragma-jennifer-version: >=0.29.0` header, so
-an older interpreter refuses to load the deck. `deck.yaml` declares the same
+an older interpreter refuses to load the deck. `deck.toml` declares the same
 floor under `engines`.
 
 ## Importing

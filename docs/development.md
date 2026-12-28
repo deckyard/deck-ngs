@@ -12,7 +12,7 @@ checks one by one:
 tools/check-shared.sh                    # shared files match the template
 jennifer fmt -l src/*.j examples/*.j     # formatting
 jennifer lint src/*.j examples/*.j       # lint
-tools/check-headers.sh                   # SPDX pair and engine floor, against deck.yaml
+tools/check-headers.sh                   # SPDX pair and engine floor, against deck.toml
 tools/check-overlays.sh                  # every module has a co-located overlay
 tools/check-src.sh                       # src/ holds only .j files
 tools/check-coverage.sh                  # every export is called from an overlay
@@ -25,7 +25,7 @@ tools/check-examples.sh                  # every example still runs
 `fmt -l` lists unformatted files and exits 1 if there are any; `lint` exits 1
 on a warning and 0 on info. The scripts catch drift neither tool sees:
 
-- `check-headers.sh` reads the licence and the engine floor from `deck.yaml`
+- `check-headers.sh` reads the licence and the engine floor from `deck.toml`
   and checks every `.j` header states both. `jennifer lint` rejects a malformed
   pragma but not a missing one.
 - `check-overlays.sh` requires a `MODULE_test.j` beside every module and a
@@ -119,7 +119,7 @@ allowed to deploy from tags (a deployment tag rule `[0-9]*.[0-9]*.[0-9]*`).
 
 ## Cutting a release
 
-Tag the commit with the version in `deck.yaml`, written plain (`0.2.0`, no `v`).
+Tag the commit with the version in `deck.toml`, written plain (`0.2.0`, no `v`).
 `release.yml` refuses any other tag.
 
 `tools/pack.sh` builds the archive in the shape

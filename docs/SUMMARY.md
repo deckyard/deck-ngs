@@ -27,6 +27,7 @@
 - [Performance](performance.md)
 - [Recipes](recipes.md)
 - [Cheatsheet](cheatsheet.md)
+- [Examples](examples.md)
 - [Design](design.md)
 
 # Development
