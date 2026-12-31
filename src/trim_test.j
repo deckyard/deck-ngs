@@ -415,3 +415,60 @@ func qualityLengthMismatch() {
     def rec as fastq.Read init fastq.Read{id: "r", desc: "", seq: "ACGT", qual: "IIIII"};
     return clipQuality($rec, 20, 4, 33);
 }
+
+# corruptInput writes a gzipped FASTQ whose CRC does not match its data.
+func corruptInput(dir as string) {
+    def body as list of string init [];
+    for (def i in 0..50) {
+        $body[] = fq("r{$i}", "ACGT", "IIII");
+    }
+    def plain as string init path.join($dir, "in.fastq");
+    fs.writeString($plain, strings.join($body, ""));
+    os.run(["gzip", "-f", $plain]);
+    def raw as bytes init fs.readBytes($plain + ".gz");
+    $raw[len($raw) - 8] = $raw[len($raw) - 8] ^ 1;
+    fs.writeBytes($plain + ".gz", $raw);
+    return $plain + ".gz";
+}
+
+func copyCorrupt(dir as string, what as string, maxReads as int) {
+    def input as string init corruptInput($dir);
+    def output as string init path.join($dir, "out.fastq");
+    if ($what == "run") {
+        run($input, $output, keepAll());
+    } elseif ($what == "every") {
+        subsampleEvery($input, $output, 1, $maxReads);
+    } else {
+        subsampleFraction($input, $output, 1.0);
+    }
+}
+
+func testACorruptGzipInputLeavesNoOutput() {
+    def dir as string init fs.makeTempDir("", "ngstrim");
+    for (def what in ["run", "every", "fraction"]) {
+        testing.assertThrowsArgs("copyCorrupt", [$dir, $what, 0], "ngs.source");
+        testing.assertEqual(fs.list($dir), ["in.fastq.gz"]);
+    }
+    # stopped early: the decompressor's exit code says nothing
+    copyCorrupt($dir, "every", 10);
+    testing.assertTrue(fs.isFile(path.join($dir, "out.fastq")));
+    fs.removeAll($dir);
+}
+
+func trimAt(offset as int) {
+    def opts as Options init options();
+    $opts.offset = $offset;
+    trimRead(fastq.parse("@r", "ACGT", "+", "IIII"), $opts);
+}
+
+func keepLengthAt(offset as int) {
+    qualityKeepLength("IIII", 5, 4, $offset);
+}
+
+func testOnlyKnownOffsetsAreAccepted() {
+    for (def offset in [20, 65, -1]) {
+        testing.assertThrowsArgs("trimAt", [$offset], "ngs.trim");
+        testing.assertThrowsArgs("keepLengthAt", [$offset], "ngs.trim");
+    }
+    trimAt(0);
+}

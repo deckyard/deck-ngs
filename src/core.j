@@ -109,16 +109,19 @@ export func parseFloat(what as string, label as string, raw as string) as float 
  * exception frame per record, where guarding each numeric column separately
  * cost one per column - measurably, on files with millions of records. An error
  * that already carries an `ngs.*` kind is re-thrown untouched, so the module
- * that diagnosed it keeps the credit.
+ * that diagnosed it keeps the credit, and so is a generic `limit`, `timeout`,
+ * `closed` or `cancelled`, which is about the stream and not the record.
  *
  * @param what {string} subsystem tag, e.g. "bed"
  * @param line {string} record being parsed, quoted in the message
  * @param e {Error} error that interrupted the parse
- * @throws {Error} always: `e` itself when its kind starts with "ngs.", else kind
- *   "ngs.<what>" with the record appended to the message
+ * @throws {Error} always: `e` itself when its kind starts with "ngs." or is
+ *   "limit", "timeout", "closed" or "cancelled", else kind "ngs.<what>" with
+ *   the record appended to the message
  */
 export func reraise(what as string, line as string, e as Error) as null {
-    if (strings.startsWith($e.kind, ERROR_KIND + ".")) {
+    if (strings.startsWith($e.kind, ERROR_KIND + ".") or $e.kind == "limit" or
+        $e.kind == "timeout" or $e.kind == "closed" or $e.kind == "cancelled") {
         throw $e;
     }
     fail($what, $e.message + " in record: " + $line);

@@ -214,3 +214,51 @@ func testFormatRejectsFieldsThatBreakTheRecord() {
     # A tab in the description is kept: samtools fastq -T writes tags there.
     testing.assertEqual(formatOf("a", "BC:Z:x\tRX:Z:y", "A", "I"), "@a BC:Z:x\tRX:Z:y\nA\n+\nI\n");
 }
+
+func nextOnAClosedReader() {
+    def p as string init temp("@r\nAC\n+\nII\n", ".fastq");
+    def r as Reader init open($p);
+    close($r);
+    fs.remove($p);
+    next($r);
+}
+
+func testNextOnAClosedReaderRaisesClosed() {
+    testing.assertThrows("nextOnAClosedReader", "closed");
+}
+
+func parseHeader(header as string, seq as string) {
+    parse($header, $seq, "+", "IIIII" [..len($seq)]);
+}
+
+func testEmptyIdsAndSpacedSequencesAreRejected() {
+    testing.assertThrowsArgs("parseHeader", ["@", "ACGT"], "ngs.fastq");
+    testing.assertThrowsArgs("parseHeader", ["@ desc", "ACGT"], "ngs.fastq");
+    testing.assertThrowsArgs("parseHeader", ["@\tdesc", "ACGT"], "ngs.fastq");
+    testing.assertThrowsArgs("parseHeader", ["@r", "AC GT"], "ngs.fastq");
+    testing.assertThrowsArgs("formatOf", ["", "", "AC", "II"], "ngs.fastq");
+    testing.assertThrowsArgs("formatOf", ["r", "", "A C", "III"], "ngs.fastq");
+    testing.assertEqual(parse("@r", "", "+", "").seq, "");
+}
+
+func scoresAt(qual as string, offset as int, what as string) {
+    def rec as Read init Read{id: "r", desc: "", seq: "ACGT", qual: $qual};
+    if ($what == "qualities") {
+        qualities($rec, $offset);
+    } elseif ($what == "mean") {
+        meanQuality($rec, $offset);
+    } else {
+        minQuality($rec, $offset);
+    }
+}
+
+func testQualityOffsetsAreChecked() {
+    for (def what in ["qualities", "mean", "min"]) {
+        for (def offset in [0, 20, 50, 100, -5]) {
+            testing.assertThrowsArgs("scoresAt", ["IIII", $offset, $what], "ngs.fastq");
+        }
+        # "I" is 73, a score of 9 at offset 64; "5" (53) would be negative
+        scoresAt("IIII", PHRED64, $what);
+        testing.assertThrowsArgs("scoresAt", ["III5", PHRED64, $what], "ngs.fastq");
+    }
+}

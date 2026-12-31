@@ -141,17 +141,18 @@ export func options() as Options {
 /**
  * Stream a FASTQ file through `trimRead` and the filters into a new file.
  *
- * The input is closed with `close`, so a truncated gzip input is not reported.
+ * A truncated or corrupt gzip input raises, and no output is left.
  *
  * @param inPath {string} input FASTQ, optionally gzipped
  * @param outPath {string} output FASTQ; gzipped when the name ends in `.gz`
  * @param opts {Options} what to trim and filter; see `Options` for the zero value
  * @return {Stats} what the run did
  * @throws {Error} kind "ngs.trim" when `inPath` and `outPath` are the same file,
- *   an adapter is empty, a quality string's byte length differs from its
- *   sequence or a quality byte is outside `offset`..126, the temporary output
- *   cannot be created, or the compressor exits non-zero; as `fastq.open`,
- *   `fastq.next` and `source.create` otherwise
+ *   an adapter is empty, `offset` is neither 33 nor 64, a quality string's
+ *   byte length differs from its sequence or a quality byte is outside
+ *   `offset`..126, the temporary output cannot be created, or the compressor
+ *   exits non-zero; as `fastq.open`, `fastq.next`, `fastq.closeStrict`,
+ *   `fastq.meanQuality` and `source.create` otherwise
  */
 export func run(inPath as string, outPath as string, opts as Options) as Stats {
     refuseSameFile($inPath, $outPath);
@@ -201,7 +202,7 @@ export func run(inPath as string, outPath as string, opts as Options) as Stats {
             fastq.write($k, $work);
         }
     }
-    fastq.close($r);
+    fastq.closeStrict($r);
     commit($k, $tmp, $outPath);
     return $st;
 }
@@ -360,14 +361,16 @@ export func clipQuality(
  * @param window {int} window width; 0 for `DEFAULT_WINDOW`
  * @param offset {int} quality encoding offset
  * @return {int} number of bases to keep from the 5' end
- * @throws {Error} kind "ngs.trim" when a character is below `offset` or above
- *   126, `~` (wrong offset, or not a FASTQ quality character)
+ * @throws {Error} kind "ngs.trim" when `offset` is neither 33 nor 64, or a
+ *   character is below `offset` or above 126, `~` (wrong offset, or not a
+ *   FASTQ quality character)
  */
 export func qualityKeepLength(
     qual as string,
     threshold as int,
     window as int,
     offset as int) as int {
+    checkOffset($offset);
     def width as int init $window;
     if ($width < 1) {
         $width = DEFAULT_WINDOW;
@@ -431,6 +434,7 @@ export func truncate(rec as fastq.Read, maxLength as int) as fastq.Read {
  * @param opts {Options} filters to apply; see `Options` for the zero value
  * @return {bool} true when the record should be kept
  * @throws {Error} kind "ngs.trim" when an adapter in `opts` is the empty string
+ *   or its offset neither 33 nor 64; as `fastq.meanQuality` otherwise
  */
 export func keeps(rec as fastq.Read, opts as Options) as bool {
     def cfg as Options init normalize($opts);
@@ -459,7 +463,8 @@ export func keeps(rec as fastq.Read, opts as Options) as bool {
  * @return {Stats} read and written counts; the trimming counters stay 0
  * @throws {Error} kind "ngs.trim" when `inPath` and `outPath` are the same file,
  *   the temporary output cannot be created, or the compressor exits non-zero;
- *   as `fastq.open` and `source.create` otherwise
+ *   as `fastq.open`, `fastq.next`, `source.create` and, when the input was read
+ *   to its end, `fastq.closeStrict` otherwise
  */
 export func subsampleEvery(
     inPath as string,
@@ -481,6 +486,7 @@ export func subsampleEvery(
     def kept as int init 0;
     def basesIn as int init 0;
     def basesOut as int init 0;
+    def stopped as bool init false;
     while (fastq.hasNext($r)) {
         def rec as fastq.Read init fastq.next($r);
         $seen = $seen + 1;
@@ -489,13 +495,18 @@ export func subsampleEvery(
             continue;
         }
         if ($maxReads > 0 and $kept >= $maxReads) {
+            $stopped = true;
             break;
         }
         fastq.write($k, $rec);
         $kept = $kept + 1;
         $basesOut = $basesOut + len($rec.seq);
     }
-    fastq.close($r);
+    if ($stopped) {
+        fastq.close($r);
+    } else {
+        fastq.closeStrict($r);
+    }
     commit($k, $tmp, $outPath);
     return countsOnly($seen, $kept, $basesIn, $basesOut);
 }
@@ -505,7 +516,7 @@ export func subsampleEvery(
  *
  * Each read is kept independently with probability `fraction`, using
  * `math.rand`; seed it with `math.randSeed` first for a reproducible sample.
- * The input is closed with `close`, so a truncated gzip input is not reported.
+ * A truncated or corrupt gzip input raises, and no output is left.
  *
  * @param inPath {string} input FASTQ, optionally gzipped
  * @param outPath {string} output FASTQ; gzipped when the name ends in `.gz`
@@ -513,8 +524,8 @@ export func subsampleEvery(
  * @return {Stats} read and written counts; the trimming counters stay 0
  * @throws {Error} kind "ngs.trim" when `fraction` is outside (0, 1], `inPath`
  *   and `outPath` are the same file, the temporary output cannot be created,
- *   or the compressor exits non-zero; as `fastq.open` and `source.create`
- *   otherwise
+ *   or the compressor exits non-zero; as `fastq.open`, `fastq.next`,
+ *   `fastq.closeStrict` and `source.create` otherwise
  */
 export func subsampleFraction(inPath as string, outPath as string, fraction as float) as Stats {
     if ($fraction <= 0.0 or $fraction > 1.0) {
@@ -542,7 +553,7 @@ export func subsampleFraction(inPath as string, outPath as string, fraction as f
         $kept = $kept + 1;
         $basesOut = $basesOut + len($rec.seq);
     }
-    fastq.close($r);
+    fastq.closeStrict($r);
     commit($k, $tmp, $outPath);
     return countsOnly($seen, $kept, $basesIn, $basesOut);
 }
@@ -553,7 +564,8 @@ export func subsampleFraction(inPath as string, outPath as string, fraction as f
  * @param opts {Options} caller-supplied options
  * @return {Options} the options with `offset`, `windowSize` and `minOverlap`
  *   defaults filled in and duplicate adapters dropped
- * @throws {Error} kind "ngs.trim" when an adapter is the empty string
+ * @throws {Error} kind "ngs.trim" when an adapter is the empty string or the
+ *   offset neither 33 nor 64
  */
 func normalize(opts as Options) {
     def cfg as Options init $opts;
@@ -561,6 +573,7 @@ func normalize(opts as Options) {
     if ($cfg.offset == 0) {
         $cfg.offset = fastq.PHRED33;
     }
+    checkOffset($cfg.offset);
     if ($cfg.windowSize < 1) {
         $cfg.windowSize = DEFAULT_WINDOW;
     }
@@ -568,6 +581,18 @@ func normalize(opts as Options) {
         $cfg.minOverlap = DEFAULT_OVERLAP;
     }
     return $cfg;
+}
+
+/**
+ * Raise on a quality offset no FASTQ encoding uses.
+ *
+ * @param offset {int} quality encoding offset
+ * @throws {Error} kind "ngs.trim" unless it is 33 or 64
+ */
+func checkOffset(offset as int) {
+    if ($offset != fastq.PHRED33 and $offset != fastq.PHRED64) {
+        core.fail("trim", "quality offset must be 33 or 64, got " + convert.toString($offset));
+    }
 }
 
 /**

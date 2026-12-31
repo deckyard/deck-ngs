@@ -38,7 +38,7 @@ Phred+33. `qc.options()` returns the same settings explicitly.
 | `maxReads` | `0` | stop after sampling this many reads; `0` is no limit |
 | `everyNth` | `1` | sample one read in every N; `0` or `1` is every read |
 | `perBase` | `false` | also collect per-position quality |
-| `offset` | `fastq.PHRED33` | quality encoding; `0` means Phred+33 |
+| `offset` | `fastq.PHRED33` | `fastq.PHRED33` or `fastq.PHRED64`; `0` means Phred+33, anything else raises |
 | `batchSize` | `2000` (`qc.DEFAULT_BATCH`) | records buffered per counting batch |
 | `maxBatchBases` | `4000000` (`qc.DEFAULT_BATCH_BASES`) | bases buffered per batch; whichever limit is reached first counts the batch |
 | `adapters` | empty | sequences to count; empty means `qc.defaultAdapters()`; an empty string raises `ngs.qc`, a duplicate is counted once |
@@ -50,8 +50,9 @@ $opts.perBase = true;
 def rep as qc.Report init qc.analyze("sample.fastq.gz", $opts);
 ```
 
-`analyze` raises `ngs.fastq` on a malformed record and `ngs.source` on a
-missing file.
+`analyze` raises `ngs.fastq` on a malformed record, and `ngs.source` on a
+missing file or a truncated or corrupt `.gz` read to its end (`maxReads` stops
+before that).
 
 ## Derived statistics
 

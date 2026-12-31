@@ -257,3 +257,45 @@ func analyzeWithEmptyAdapter() {
     $opts.adapters = [ADAPTER_TRUSEQ, ""];
     return analyze("/dev/null", $opts);
 }
+
+# corruptGzip writes a gzipped FASTQ whose CRC does not match its data.
+func corruptGzip(reads as int) {
+    def body as list of string init [];
+    for (def i in 0..$reads) {
+        $body[] = fq("r{$i}", "ACGT", "IIII");
+    }
+    def plain as string init writeTemp(strings.join($body, ""), ".fastq");
+    os.run(["gzip", "-f", $plain]);
+    def raw as bytes init fs.readBytes($plain + ".gz");
+    $raw[len($raw) - 8] = $raw[len($raw) - 8] ^ 1;
+    fs.writeBytes($plain + ".gz", $raw);
+    return $plain + ".gz";
+}
+
+func analyzeCorrupt(maxReads as int) {
+    def p as string init corruptGzip(50);
+    defer fs.remove($p);
+    def opts as Options init options();
+    $opts.maxReads = $maxReads;
+    return analyze($p, $opts);
+}
+
+func testACorruptGzipInputIsReported() {
+    testing.assertThrowsArgs("analyzeCorrupt", [0], "ngs.source");
+    # stopped early: the decompressor's exit code says nothing
+    testing.assertEqual(analyzeCorrupt(10).sampled, 10);
+}
+
+func analyzeAt(offset as int) {
+    def p as string init writeTemp(fq("a", "ACGT", "IIII"), ".fastq");
+    defer fs.remove($p);
+    def opts as Options init options();
+    $opts.offset = $offset;
+    analyze($p, $opts);
+}
+
+func testOnlyKnownOffsetsAreAccepted() {
+    testing.assertThrowsArgs("analyzeAt", [20], "ngs.qc");
+    testing.assertThrowsArgs("analyzeAt", [-1], "ngs.qc");
+    analyzeAt(0);
+}

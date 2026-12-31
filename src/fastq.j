@@ -27,6 +27,7 @@
 use strings;
 use fs;
 use channel;
+use convert;
 use regex;
 use encoding;
 import "./core.j" as core;
@@ -69,6 +70,9 @@ export def struct Reader {
 
 # Any byte outside printable ASCII `!`..`~`, the FASTQ quality alphabet.
 def const NOT_QUALITY as string init "[^!-~]";
+
+# WHITESPACE is what neither an id nor a sequence may hold.
+def const WHITESPACE as string init "\\s";
 
 /**
  * Open a FASTQ file for streaming, decompressing gzip transparently.
@@ -124,8 +128,10 @@ export func hasNext(r as Reader) as bool {
  * @param r {Reader} an open cursor
  * @return {Read} the next record
  * @throws {Error} kind "ngs.fastq" at end of stream, on a truncated record, a
- *   malformed header or separator, a sequence/quality length mismatch or a
- *   quality byte outside `!`..`~`, naming the header
+ *   malformed header or separator, an empty read id, whitespace in the
+ *   sequence, a sequence/quality length mismatch or a quality byte outside
+ *   `!`..`~`, naming the header; kind "closed" on a closed reader; kinds
+ *   "limit" and "cancelled" as `fs.readLine`
  */
 export func next(r as Reader) as Read {
     # `fs` directly rather than `source.hasNext`/`nextLine`: in this loop a
@@ -182,9 +188,9 @@ export func closeStrict(r as Reader) as null {
  * @param plus {string} separator line, starting with `+`
  * @param qual {string} quality line
  * @return {Read} the parsed record
- * @throws {Error} kind "ngs.fastq" when a marker is wrong, a quality byte is
- *   outside `!`..`~` (33..126), or sequence and quality differ in length in
- *   bytes
+ * @throws {Error} kind "ngs.fastq" when a marker is wrong, the read id is
+ *   empty, the sequence holds whitespace, a quality byte is outside `!`..`~`
+ *   (33..126), or sequence and quality differ in length in bytes
  */
 export func parse(header as string, seq as string, plus as string, qual as string) as Read {
     if (not strings.startsWith($header, "@")) {
@@ -201,11 +207,17 @@ export func parse(header as string, seq as string, plus as string, qual as strin
     if (len($seq) != len($qual) or len(encoding.encode("utf-8", $seq)) != len($qual)) {
         core.fail("fastq", "sequence and quality differ in length in read: " + $header);
     }
+    if (regex.matches(WHITESPACE, $seq)) {
+        core.fail("fastq", "sequence contains whitespace in read: " + $header);
+    }
     def rest as string init $header[1..];
     def cut as int init strings.indexOf($rest, " ");
     def tab as int init strings.indexOf($rest, core.TAB);
     if ($tab >= 0 and ($cut < 0 or $tab < $cut)) {
         $cut = $tab;
+    }
+    if (len($rest) == 0 or $cut == 0) {
+        core.fail("fastq", "record header has no read id: " + $header);
     }
     if ($cut < 0) {
         return Read{id: $rest, desc: "", seq: $seq, qual: $qual};
@@ -220,7 +232,7 @@ export func parse(header as string, seq as string, plus as string, qual as strin
  * @param rec {Read} the record
  * @return {string} four lines, newline-terminated
  * @throws {Error} kind "ngs.fastq" when the record would not read back as
- *   itself: whitespace in `id`, CR or LF in `desc`, tab, CR or LF in `seq`, a
+ *   itself: an empty `id`, whitespace in `id` or `seq`, CR or LF in `desc`, a
  *   quality byte outside `!`..`~`, or `seq` and `qual` of different byte length
  */
 export func format(rec as Read) as string {
@@ -239,8 +251,8 @@ export func format(rec as Read) as string {
  *
  * @param rec {Read} the record
  * @return {string} two lines, newline-terminated
- * @throws {Error} kind "ngs.fastq" on whitespace in `id`, CR or LF in `desc`, or
- *   tab, CR or LF in `seq`
+ * @throws {Error} kind "ngs.fastq" on an empty `id`, whitespace in `id` or
+ *   `seq`, or CR or LF in `desc`
  */
 export func toFasta(rec as Read) as string {
     checkHeader($rec);
@@ -253,10 +265,14 @@ export func toFasta(rec as Read) as string {
  * A tab in `desc` is allowed: `samtools fastq -T` writes SAM tags there.
  *
  * @param rec {Read} the record
- * @throws {Error} kind "ngs.fastq" on whitespace in `id` or CR/LF in `desc`
+ * @throws {Error} kind "ngs.fastq" on an empty `id`, whitespace in it, or
+ *   CR/LF in `desc`
  */
 func checkHeader(rec as Read) {
-    if (regex.matches("\\s", $rec.id)) {
+    if (len($rec.id) == 0) {
+        core.fail("fastq", "read has no id");
+    }
+    if (regex.matches(WHITESPACE, $rec.id)) {
         core.fail("fastq", "read id contains whitespace: " + $rec.id);
     }
     if (strings.indexOf($rec.desc, "\n") >= 0 or strings.indexOf($rec.desc, "\r") >= 0) {
@@ -268,11 +284,11 @@ func checkHeader(rec as Read) {
  * Reject a sequence that would break the record's line structure.
  *
  * @param rec {Read} the record
- * @throws {Error} kind "ngs.fastq" on a tab, CR or LF in `seq`
+ * @throws {Error} kind "ngs.fastq" on whitespace in `seq`
  */
 func checkSequence(rec as Read) {
-    if (regex.matches("[\\t\\r\\n]", $rec.seq)) {
-        core.fail("fastq", "sequence contains a tab or line break in read: " + $rec.id);
+    if (regex.matches(WHITESPACE, $rec.seq)) {
+        core.fail("fastq", "sequence contains whitespace in read: " + $rec.id);
     }
 }
 
@@ -326,14 +342,41 @@ export func length(rec as Read) as int {
 }
 
 /**
+ * The quality string's bytes, once every score is known to be 0 or more.
+ *
+ * @param rec {Read} the record
+ * @param offset {int} `PHRED33` or `PHRED64`
+ * @return {bytes} one byte per base, none below `offset`
+ * @throws {Error} kind "ngs.fastq" on any other offset, or a quality byte
+ *   below it
+ */
+func qualityBytes(rec as Read, offset as int) {
+    if ($offset != PHRED33 and $offset != PHRED64) {
+        core.fail("fastq", "quality offset must be 33 or 64, got " + convert.toString($offset));
+    }
+    def below as string init NOT_QUALITY;
+    if ($offset == PHRED64) {
+        $below = "[^@-~]";
+    }
+    if (regex.matches($below, $rec.qual)) {
+        core.fail(
+            "fastq",
+            "quality outside offset " + convert.toString($offset) + " in read: " + $rec.id);
+    }
+    return encoding.encode("utf-8", $rec.qual);
+}
+
+/**
  * Decode the quality string to Phred scores. Costs one Jennifer step per base.
  *
  * @param rec {Read} the record
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {list of int} one Phred score per base
+ * @throws {Error} kind "ngs.fastq" on another offset, or a quality byte
+ *   outside `offset`..126
  */
 export func qualities(rec as Read, offset as int) as list of int {
-    def raw as bytes init encoding.encode("utf-8", $rec.qual);
+    def raw as bytes init qualityBytes($rec, $offset);
     def out as list of int init [];
     for (def i in 0..len($raw)) {
         $out[] = $raw[$i] - $offset;
@@ -350,12 +393,14 @@ export func qualities(rec as Read, offset as int) as list of int {
  * @param rec {Read} the record
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {float} mean quality, 0.0 for an empty read
+ * @throws {Error} kind "ngs.fastq" on another offset, or a quality byte
+ *   outside `offset`..126
  */
 export func meanQuality(rec as Read, offset as int) as float {
-    if (len($rec.qual) == 0) {
+    def raw as bytes init qualityBytes($rec, $offset);
+    if (len($raw) == 0) {
         return 0.0;
     }
-    def raw as bytes init encoding.encode("utf-8", $rec.qual);
     def total as int init 0;
     for (def i in 0..len($raw)) {
         $total = $total + ($raw[$i] - $offset);
@@ -369,12 +414,14 @@ export func meanQuality(rec as Read, offset as int) as float {
  * @param rec {Read} the record
  * @param offset {int} `PHRED33` or `PHRED64`
  * @return {int} minimum quality, -1 for an empty read
+ * @throws {Error} kind "ngs.fastq" on another offset, or a quality byte
+ *   outside `offset`..126
  */
 export func minQuality(rec as Read, offset as int) as int {
-    if (len($rec.qual) == 0) {
+    def raw as bytes init qualityBytes($rec, $offset);
+    if (len($raw) == 0) {
         return -1;
     }
-    def raw as bytes init encoding.encode("utf-8", $rec.qual);
     def lowest as int init $raw[0] - $offset;
     for (def i in 0..len($raw)) {
         def q as int init $raw[$i] - $offset;

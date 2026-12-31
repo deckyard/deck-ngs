@@ -21,9 +21,10 @@ over the output only on success; on failure the temporary file is removed and
 an existing output is left as it was. An output hard-linked to the input
 therefore never truncates it. They raise `ngs.trim` when the input and output
 resolve to the same path (symlinks followed), when the temporary file cannot be
-created, and when the compressor exits non-zero. The
-input reader is closed with `close`, not `closeStrict`, so a truncated `.gz`
-input ends the run early without an error.
+created, and when the compressor exits non-zero. A truncated or corrupt `.gz`
+input raises `ngs.source` once it has been read to its end, or `ngs.fastq` when
+the cut falls inside a record; `trim.subsampleEvery` stopped by `maxReads` does
+not look at the rest of the file.
 
 ## The order of operations
 
@@ -57,7 +58,7 @@ under 25 bases.
 | `minLength` | `25` | discard reads shorter than this after trimming |
 | `maxAmbiguous` | `-1` | discard reads with more N bases than this; `-1` disables |
 | `minMeanQuality` | `0` | discard reads below this mean quality; `0` disables |
-| `offset` | `fastq.PHRED33` | quality encoding; `0` means Phred+33 |
+| `offset` | `fastq.PHRED33` | `fastq.PHRED33` or `fastq.PHRED64`; `0` means Phred+33, anything else raises |
 
 The zero value's `maxAmbiguous` is `0`, which discards any read containing an
 N; set it to `-1` when building `Options` by hand.

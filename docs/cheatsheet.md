@@ -438,7 +438,7 @@ The zero value is valid.
 | `maxReads as int` | stop after sampling this many; 0 is no limit |
 | `everyNth as int` | sample one read in N; 0 or 1 is every read |
 | `perBase as bool` | collect per-position quality, one step per base |
-| `offset as int` | quality offset; 0 means 33 |
+| `offset as int` | quality offset, 33 or 64; 0 means 33 |
 | `batchSize as int` | records per batch; 0 means `DEFAULT_BATCH` |
 | `maxBatchBases as int` | bases per batch; 0 means `DEFAULT_BATCH_BASES` |
 | `adapters as list of string` | probes to count; empty means `defaultAdapters()` |
@@ -499,7 +499,7 @@ holding an N.
 | `minLength as int` | shorter reads dropped after trimming |
 | `maxAmbiguous as int` | reads with more N bases dropped; -1 disables |
 | `minMeanQuality as int` | reads below this mean dropped; 0 disables |
-| `offset as int` | quality offset; 0 means 33 |
+| `offset as int` | quality offset, 33 or 64; 0 means 33 |
 
 ### `trim.Stats`
 

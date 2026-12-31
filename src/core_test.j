@@ -179,3 +179,14 @@ func testSameFile() {
     testing.assertEqual(sameFile($a, $missing), false);
     testing.assertEqual(sameFile($missing, $missing), false);
 }
+
+func reraiseKind(kind as string) {
+    reraise("bed", "chr1", Error{kind: $kind, message: "m", file: "", line: 0, col: 0});
+}
+
+func testReraiseKeepsGenericKinds() {
+    for (def kind in ["limit", "timeout", "closed", "cancelled"]) {
+        testing.assertThrowsArgs("reraiseKind", [$kind], $kind);
+    }
+    testing.assertThrowsArgs("reraiseKind", ["encoding"], "ngs.bed");
+}

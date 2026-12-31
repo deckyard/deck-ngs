@@ -158,16 +158,17 @@ export func defaultAdapters() as list of string {
  *
  * Memory is bounded by one batch, not by the file. Adapter probes are counted
  * per batch with records joined by newlines, so a probe never matches across
- * two reads. The reader is closed with `close`, so a truncated gzip input is
- * not reported.
+ * two reads. A failed decompressor is reported when the file was read to its
+ * end, not when `maxReads` stopped the pass early.
  *
  * @param path {string} `.fastq`, `.fq` or gzipped equivalent
  * @param opts {Options} what to measure; the zero value is valid
  * @return {Report} the collected statistics
- * @throws {Error} kind "ngs.source" when the file is missing; kind "ngs.fastq"
- *   on a malformed record; kind "ngs.qc" when an adapter is the empty string
- *   or a quality character decodes outside Phred 0-93 (usually the wrong
- *   offset)
+ * @throws {Error} kind "ngs.source" when the file is missing, or on a truncated
+ *   or corrupt gzip stream read to its end; kind "ngs.fastq" on a malformed
+ *   record; kind "ngs.qc" when an adapter is the empty string, `offset` is
+ *   neither 33 nor 64, or a quality character decodes outside Phred 0-93
+ *   (usually the wrong offset)
  */
 export func analyze(path as string, opts as Options) as Report {
     def cfg as Options init normalize($opts);
@@ -185,8 +186,10 @@ export func analyze(path as string, opts as Options) as Report {
     def shortest as int init 0;
     def longest as int init 0;
 
+    def stopped as bool init false;
     while (fastq.hasNext($r)) {
         if ($cfg.maxReads > 0 and $sampled >= $cfg.maxReads) {
+            $stopped = true;
             break;
         }
         def rec as fastq.Read init fastq.next($r);
@@ -228,7 +231,11 @@ export func analyze(path as string, opts as Options) as Report {
             $pending = 0;
         }
     }
-    fastq.close($r);
+    if ($stopped) {
+        fastq.close($r);
+    } else {
+        fastq.closeStrict($r);
+    }
     $tally = addBatch($tally, $seqs, $quals, $cfg);
     return Report{
         reads: $reads,
@@ -377,7 +384,8 @@ def struct Tally {
  * @param opts {Options} caller-supplied options
  * @return {Options} the same options with 0 fields resolved to their defaults
  *   and duplicate adapters dropped
- * @throws {Error} kind "ngs.qc" when an adapter is the empty string
+ * @throws {Error} kind "ngs.qc" when an adapter is the empty string or the
+ *   offset neither 33 nor 64
  */
 func normalize(opts as Options) {
     def cfg as Options init $opts;
@@ -386,6 +394,9 @@ func normalize(opts as Options) {
     }
     if ($cfg.offset == 0) {
         $cfg.offset = fastq.PHRED33;
+    }
+    if ($cfg.offset != fastq.PHRED33 and $cfg.offset != fastq.PHRED64) {
+        core.fail("qc", "quality offset must be 33 or 64, got " + convert.toString($cfg.offset));
     }
     if ($cfg.batchSize < 1) {
         $cfg.batchSize = DEFAULT_BATCH;
