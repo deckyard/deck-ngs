@@ -100,7 +100,8 @@ def gaps as list of intervals.Interval init intervals.complement($covered, $size
 
 Only chromosomes named in `sizes` appear in the result, which is sorted; a
 chromosome with no intervals comes back whole. Intervals reaching past a
-chromosome's size are clipped to it. It is one sweep over the merged intervals
+chromosome's size are clipped to it, and a zero-length one splits nothing. It is
+one sweep over the merged intervals
 and the sorted chromosome names, so thousands of contigs cost no more than one
 pass over each.
 

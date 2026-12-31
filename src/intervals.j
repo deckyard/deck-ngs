@@ -25,6 +25,7 @@
  */
 use lists;
 use maps;
+use math;
 import "./core.j" as core;
 
 /** Digits each coordinate is zero-padded to in a sort key. */
@@ -544,7 +545,8 @@ func clipPieces(q as Interval, ts as list of Interval, from as int) {
  * The uncovered stretches of every chromosome in `sizes`. As
  * `bedtools complement -g`. Intervals on chromosomes missing from `sizes` are
  * ignored; a chromosome with no intervals is returned whole. Intervals reaching
- * past a chromosome's size are clipped to it. One sweep over the merged input
+ * past a chromosome's size are clipped to it, and a zero-length interval, which
+ * covers nothing, splits nothing. One sweep over the merged input
  * and the sorted chromosome names.
  *
  * @param ivs {list of Interval} covered intervals
@@ -564,6 +566,10 @@ export func complement(ivs as list of Interval, sizes as map of string to int) a
         }
         def at as int init 0;
         while ($p < len($merged) and $merged[$p].chrom == $chrom) {
+            if ($merged[$p].start == $merged[$p].end) {
+                $p = $p + 1;
+                continue;
+            }
             def edge as int init lowerOf($merged[$p].start, $limit);
             if ($edge > $at) {
                 $out[] = make($chrom, $at, $edge);
@@ -589,14 +595,23 @@ export func complement(ivs as list of Interval, sizes as map of string to int) a
  * @param right {int} bases added after the end
  * @param limit {int} chromosome length to clamp to; 0 or less for no clamp
  * @return {Interval} the grown interval
- * @throws {Error} kind "ngs.intervals" when negative growth inverts it
+ * @throws {Error} kind "ngs.intervals" when negative growth inverts it, or the
+ *   end reaches `MAX_COORDINATE`
  */
 export func slop(iv as Interval, left as int, right as int, limit as int) as Interval {
-    def start as int init $iv.start - $left;
+    if ($iv.start > MAX_COORDINATE or $iv.start < -MAX_COORDINATE or $iv.end > MAX_COORDINATE or
+        $iv.end < -MAX_COORDINATE) {
+        core.fail("intervals", "coordinate past the limit of 10^12 on " + $iv.chrom);
+    }
+    # Growth past the limit has the same outcome as growth by the limit, and
+    # adding it cannot overflow.
+    def before as int init math.max(-MAX_COORDINATE, math.min($left, MAX_COORDINATE));
+    def after as int init math.max(-MAX_COORDINATE, math.min($right, MAX_COORDINATE));
+    def start as int init $iv.start - $before;
     if ($start < 0) {
         $start = 0;
     }
-    def end as int init $iv.end + $right;
+    def end as int init $iv.end + $after;
     if ($limit > 0 and $end > $limit) {
         $end = $limit;
     }

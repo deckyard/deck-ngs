@@ -19,6 +19,7 @@ use convert;
 use fs;
 use maps;
 use regex;
+use lists;
 import "./core.j" as core;
 import "./source.j" as source;
 import "./intervals.j" as intervals;
@@ -199,8 +200,9 @@ export func headerOf(path as string) as list of string {
  *
  * @param line {string} one record, newline already stripped
  * @return {Variant} the parsed variant
- * @throws {Error} kind "ngs.vcf" on fewer than eight columns or a non-numeric
- *   POS or QUAL
+ * @throws {Error} kind "ngs.vcf" on fewer than eight columns, a non-numeric POS
+ *   or QUAL, a negative POS or one past `intervals.MAX_COORDINATE`, or an empty
+ *   REF or ALT allele; as `parseInfo`
  */
 export func parse(line as string) as Variant {
     try {
@@ -215,8 +217,7 @@ export func parse(line as string) as Variant {
  *
  * @param line {string} one record, newline already stripped
  * @return {Variant} the parsed variant
- * @throws {Error} kind "ngs.vcf" on fewer than eight columns; unwrapped
- *   conversion errors otherwise
+ * @throws {Error} kind "ngs.vcf" as `parse`, but conversion errors unwrapped
  */
 func parseRow(line as string) {
     def f as list of string init core.splitTab($line);
@@ -235,6 +236,16 @@ func parseRow(line as string) {
         } else {
             $alts = strings.split($f[4], ",");
         }
+        if (lists.contains($alts, "")) {
+            core.fail("vcf", "empty ALT allele: " + $line);
+        }
+    }
+    if (len($f[3]) == 0) {
+        core.fail("vcf", "empty REF: " + $line);
+    }
+    def pos as int init convert.toInt($f[1]);
+    if ($pos < 0 or $pos > intervals.MAX_COORDINATE) {
+        core.fail("vcf", "POS must be 0 to 10^12: " + $line);
     }
     def keys as list of string init [];
     if (len($f) > 8 and $f[8] != MISSING) {
@@ -250,7 +261,7 @@ func parseRow(line as string) {
     }
     return Variant{
         chrom: $f[0],
-        pos: convert.toInt($f[1]),
+        pos: $pos,
         id: $id,
         ref: $f[3],
         alt: $alts,

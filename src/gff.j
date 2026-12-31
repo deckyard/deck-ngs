@@ -157,8 +157,9 @@ export func closeStrict(r as Reader) as null {
  *
  * @param line {string} one nine-column record, newline already stripped
  * @return {Feature} the parsed feature, coordinates left 1-based
- * @throws {Error} kind "ngs.gff" on fewer than nine columns or a non-numeric
- *   start, end, score or phase
+ * @throws {Error} kind "ngs.gff" unless the line has nine columns,
+ *   `1 <= start <= end`, a numeric score or ".", a strand of "+", "-", "." or
+ *   "?" and a phase of 0, 1, 2 or "."; as `parseAttributes`
  */
 export func parse(line as string) as Feature {
     try {
@@ -173,12 +174,11 @@ export func parse(line as string) as Feature {
  *
  * @param line {string} one nine-column record, newline already stripped
  * @return {Feature} the parsed feature, coordinates left 1-based
- * @throws {Error} kind "ngs.gff" on fewer than nine columns; unwrapped
- *   conversion errors otherwise
+ * @throws {Error} kind "ngs.gff" as `parse`, but conversion errors unwrapped
  */
 func parseRow(line as string) {
     def f as list of string init core.splitTab($line);
-    if (len($f) < 9) {
+    if (len($f) != 9) {
         def got as string init convert.toString(len($f));
         core.fail("gff", "GFF/GTF record needs 9 columns, got " + $got + ": " + $line);
     }
@@ -187,17 +187,31 @@ func parseRow(line as string) {
         $score = convert.toFloat($f[5]);
     }
     def phase as int init -1;
-    if ($f[7] != MISSING and len($f[7]) > 0) {
+    if ($f[7] != MISSING) {
         $phase = convert.toInt($f[7]);
+        if ($phase < 0 or $phase > 2) {
+            core.fail("gff", "phase must be 0, 1, 2 or \".\", got " + $f[7] + ": " + $line);
+        }
+    }
+    def start as int init convert.toInt($f[3]);
+    def end as int init convert.toInt($f[4]);
+    if ($start < 1 or $end < $start) {
+        core.fail("gff", "coordinates must satisfy 1 <= start <= end: " + $line);
+    }
+    def strand as string init $f[6];
+    if ($strand != "+" and $strand != "-" and $strand != MISSING and $strand != "?") {
+        core.fail(
+            "gff",
+            "strand must be \"+\", \"-\", \".\" or \"?\", got \"" + $strand + "\": " + $line);
     }
     return Feature{
         seqid: $f[0],
         origin: $f[1],
         kind: $f[2],
-        start: convert.toInt($f[3]),
-        end: convert.toInt($f[4]),
+        start: $start,
+        end: $end,
         score: $score,
-        strand: $f[6],
+        strand: $strand,
         phase: $phase,
         attributes: parseAttributes($f[8])
     };
@@ -206,9 +220,8 @@ func parseRow(line as string) {
 /**
  * Parse a ninth-column attribute string in either GFF3 or GTF style.
  *
- * The style comes from `styleOf`. GFF3 values are percent-decoded (left as
- * is when the encoding is invalid); a GFF3 entry without `=` maps to "". An
- * empty or "." column yields no attributes.
+ * The style comes from `styleOf`. GFF3 values are percent-decoded; a GFF3
+ * entry without `=` maps to "". An empty or "." column yields no attributes.
  *
  * Multi-valued attributes are one string joined with `,`, the GFF3 convention:
  * `Parent=t1,t2` stays "t1,t2", and a key that appears more than once (GTF's
@@ -218,6 +231,9 @@ func parseRow(line as string) {
  *
  * @param text {string} raw ninth column
  * @return {map of string to string} attribute keys to values, in file order
+ * @throws {Error} kind "ngs.gff" on an empty key, a GFF3 value with a `%` not
+ *   followed by two hex digits or decoding to invalid UTF-8, or an unbalanced
+ *   quote in GTF
  */
 export func parseAttributes(text as string) as map of string to string {
     def out as map of string to string init {};
@@ -227,6 +243,8 @@ export func parseAttributes(text as string) as map of string to string {
     if (styleOf($text) == STYLE_GTF) {
         return parseGtfAttributes($text);
     }
+    def againKeys as list of string init [];
+    def againValues as list of string init [];
     for (def pair in strings.split($text, ";")) {
         def trimmed as string init strings.trim($pair);
         if (len($trimmed) == 0) {
@@ -239,14 +257,61 @@ export func parseAttributes(text as string) as map of string to string {
             }
             continue;
         }
+        if ($cut == 0) {
+            core.fail("gff", "attribute without a key: " + $trimmed);
+        }
         def key as string init $trimmed[..$cut];
-        def value as string init percentDecode($trimmed[$cut + 1..]);
+        def value as string init percentDecode($key, $trimmed[$cut + 1..]);
         # Written in place, not through a helper: passing the map would copy it.
         if (maps.has($out, $key)) {
-            $out[$key] = $out[$key] + "," + $value;
+            $againKeys[] = $key;
+            $againValues[] = $value;
         } else {
             $out[$key] = $value;
         }
+    }
+    if (len($againKeys) == 0) {
+        return $out;
+    }
+    return joinRepeated($out, $againKeys, $againValues);
+}
+
+/**
+ * Append the values of repeated keys, joined with `,` in file order. Each
+ * key's values are joined once, so the cost is linear in the entries.
+ *
+ * @param first {map of string to string} every key's first value
+ * @param keys {list of string} the keys of the later entries, in file order
+ * @param values {list of string} their values, index-aligned with `keys`
+ * @return {map of string to string} `first` with the later values appended
+ */
+func joinRepeated(
+    first as map of string to string,
+    keys as list of string,
+    values as list of string) {
+    # A chain of indices per key: `after[i]` is the next entry with the key of
+    # entry i, -1 at the end.
+    def out as map of string to string init $first;
+    def head as map of string to int init {};
+    def tail as map of string to int init {};
+    def after as list of int init [];
+    for (def i in 0..len($keys)) {
+        $after[] = -1;
+        if (maps.has($head, $keys[$i])) {
+            $after[$tail[$keys[$i]]] = $i;
+        } else {
+            $head[$keys[$i]] = $i;
+        }
+        $tail[$keys[$i]] = $i;
+    }
+    for (def key in $head) {
+        def parts as list of string init [$out[$key]];
+        def i as int init $head[$key];
+        while ($i >= 0) {
+            $parts[] = $values[$i];
+            $i = $after[$i];
+        }
+        $out[$key] = strings.join($parts, ",");
     }
     return $out;
 }
@@ -384,8 +449,8 @@ export func fromInterval(iv as intervals.Interval, origin as string, kind as str
  * @param f {Feature} the feature
  * @param style {string} `STYLE_GFF3` or `STYLE_GTF`
  * @return {string} one tab-delimited record, no trailing newline
- * @throws {Error} kind "ngs.gff" when one of the first eight columns contains a
- *   tab, CR or LF, or as `formatAttributes`
+ * @throws {Error} kind "ngs.gff" on any other style, when one of the first
+ *   eight columns contains a tab, CR or LF, or as `formatAttributes`
  */
 export func format(f as Feature, style as string) as string {
     def phase as string init MISSING;
@@ -426,11 +491,14 @@ export func format(f as Feature, style as string) as string {
  * @param attrs {map of string to string} attributes in output order
  * @param style {string} `STYLE_GFF3` or `STYLE_GTF`
  * @return {string} the ninth column, "." when there are no attributes
- * @throws {Error} kind "ngs.gff" on an empty key or one containing `;`, `=`,
- *   `"` or whitespace, and for GTF on a value containing `"`, tab, CR or LF,
+ * @throws {Error} kind "ngs.gff" on any other style, an empty key or one
+ *   containing `;`, `=`, `"` or whitespace, and for GTF on a value containing `"`, tab, CR or LF,
  *   which GTF cannot escape
  */
 export func formatAttributes(attrs as map of string to string, style as string) as string {
+    if ($style != STYLE_GFF3 and $style != STYLE_GTF) {
+        core.fail("gff", "attribute style must be \"gff3\" or \"gtf\", got \"" + $style + "\"");
+    }
     def parts as list of string init [];
     for (def key in $attrs) {
         if (len($key) == 0 or regex.matches(BAD_KEY, $key)) {
@@ -510,6 +578,7 @@ export func readIntervals(path as string, kind as string) as list of intervals.I
  *
  * @param text {string} raw ninth column
  * @return {map of string to string} keys to unquoted values, in file order
+ * @throws {Error} kind "ngs.gff" on an unbalanced quote
  */
 func parseGtfAttributes(text as string) {
     def out as map of string to string init {};
@@ -517,20 +586,26 @@ func parseGtfAttributes(text as string) {
     # together until their quotes balance. One regex scan of the column decides
     # whether that is needed, so the usual record skips the per-piece counting.
     def glue as bool init regex.matches(SEMICOLON_IN_QUOTES, $text);
-    def pending as string init "";
-    def inQuote as bool init false;
+    # Only the new piece is counted and the pieces are joined once, so a value
+    # with many `;` stays linear.
+    def pending as list of string init [];
+    def againKeys as list of string init [];
+    def againValues as list of string init [];
     for (def piece in strings.split($text, ";")) {
         def pair as string init $piece;
         if ($glue) {
-            if ($inQuote) {
-                $pair = $pending + ";" + $piece;
-            }
-            if (strings.count($pair, "\"") % 2 == 1) {
-                $pending = $pair;
-                $inQuote = true;
+            def flips as bool init strings.count($piece, "\"") % 2 == 1;
+            if (len($pending) > 0) {
+                $pending[] = $piece;
+                if (not $flips) {
+                    continue;
+                }
+                $pair = strings.join($pending, ";");
+                $pending = [];
+            } elseif ($flips) {
+                $pending[] = $piece;
                 continue;
             }
-            $inQuote = false;
         }
         def trimmed as string init strings.trim($pair);
         if (len($trimmed) == 0) {
@@ -546,15 +621,19 @@ func parseGtfAttributes(text as string) {
         def key as string init $trimmed[..$cut];
         def value as string init unquote(strings.trim($trimmed[$cut + 1..]));
         if (maps.has($out, $key)) {
-            $out[$key] = $out[$key] + "," + $value;
+            $againKeys[] = $key;
+            $againValues[] = $value;
         } else {
             $out[$key] = $value;
         }
     }
-    if ($inQuote) {
+    if (len($pending) > 0) {
         core.fail("gff", "unbalanced quote in GTF attributes: " + $text);
     }
-    return $out;
+    if (len($againKeys) == 0) {
+        return $out;
+    }
+    return joinRepeated($out, $againKeys, $againValues);
 }
 
 /**
@@ -573,17 +652,20 @@ func unquote(s as string) {
 /**
  * Percent-decode a GFF3 attribute value.
  *
+ * @param key {string} the attribute, for the message
  * @param s {string} raw value
- * @return {string} the decoded value, or `s` unchanged when the encoding is invalid
+ * @return {string} the decoded value
+ * @throws {Error} kind "ngs.gff" on a `%` not followed by two hex digits, or
+ *   bytes that are not UTF-8
  */
-func percentDecode(s as string) {
+func percentDecode(key as string, s as string) {
     if (strings.indexOf($s, "%") < 0) {
         return $s;
     }
     try {
         return encoding.decode("utf-8", encoding.fromText("uri-percent", $s));
     } catch (e) {
-        return $s;
+        return core.reraise("gff", $key + "=" + $s, $e);
     }
 }
 

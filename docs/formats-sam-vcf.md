@@ -40,6 +40,11 @@ or one that consumes no reference bases, gives a one-base interval at POS, as
 htslib's `bam_endpos` does. `sam.format` raises `ngs.sam` when a field or tag
 contains a tab or line break.
 
+`sam.parse` raises `ngs.sam` on a FLAG outside 0-65535, a MAPQ outside 0-255,
+a negative POS or PNEXT or one past `intervals.MAX_COORDINATE`, SEQ and QUAL of
+different lengths (unless one is `*`), and an optional column that is not
+`TAG:TYPE:VALUE`.
+
 ### The header
 
 `sam.open` reads the `@` header block with a separate short pass over the
@@ -81,7 +86,8 @@ percent-encoded on write and decoded on read as VCF 4.3 specifies (`%` `:` `;`
 `=` CR LF tab; `%2C` is decoded too), so a value may contain `;`. `,` is not
 encoded: a multi-valued field such as `AF=0.1,0.2` is one string. A key that
 appears twice raises `ngs.vcf`, as does writing an empty key or one containing
-`;`, `=` or whitespace.
+`;`, `=` or whitespace. `vcf.parse` also raises on an empty REF or ALT allele
+and on a POS that is negative or past `intervals.MAX_COORDINATE`.
 
 Per-sample values are read by index into the reader's `samples` list:
 

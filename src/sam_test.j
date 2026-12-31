@@ -241,3 +241,48 @@ func testOpenRefusesAFifoInsteadOfBlocking() {
     }
     testing.assertEqual($kind, "ngs.source");
 }
+
+func parseFields(flag as string, pos as string, mapq as string, seq as string, tail as string) {
+    return parse("r1\t" + $flag + "\tchr1\t" + $pos + "\t" + $mapq + "\t4M\t*\t0\t0\t" + $seq +
+        "\tIIII" + $tail);
+}
+
+func testFieldsOutsideTheFormatAreRejected() {
+    for (def args in [
+        ["-1", "100", "60", "ACGT", ""],
+        ["65536", "100", "60", "ACGT", ""],
+        ["0", "-1", "60", "ACGT", ""],
+        ["0", "9223372036854775807", "60", "ACGT", ""],
+        ["0", "100", "-1", "ACGT", ""],
+        ["0", "100", "256", "ACGT", ""],
+        ["0", "100", "60", "ACGTA", ""],
+        ["0", "100", "60", "ACGT", "\tbogus"],
+        ["0", "100", "60", "ACGT", "\tNM:i:1\t"],
+        ["0", "100", "60", "ACGT", "\tN:i:1"],
+        ["0", "100", "60", "ACGT", "\tNM:x:1"]
+    ]) {
+        testing.assertThrowsArgs("parseFields", $args, "ngs.sam");
+    }
+    testing.assertEqual(parseFields("65535", "0", "255", "*", "").flag, 65535);
+    testing.assertEqual(
+        parseFields("0", "1", "0", "ACGT", "\tNM:i:1\tco:Z:\tXX:Z:a: b").tags,
+        ["NM:i:1", "co:Z:", "XX:Z:a: b"]);
+}
+
+func intervalAt(pos as int) {
+    def rec as Record init parseFields("0", "1", "0", "ACGT", "");
+    $rec.pos = $pos;
+    return toInterval($rec);
+}
+
+func testAPositionPastTheCoordinateLimitRaises() {
+    testing.assertThrowsArgs("intervalAt", [9223372036854775807], "ngs.sam");
+    testing.assertThrowsArgs("intervalAt", [0], "ngs.intervals");
+}
+
+func testHeaderOfReadsOnlyTheHeader() {
+    def p as string init temp("@HD\tVN:1.6\n@SQ\tSN:chr1\tLN:1000\nnot a record\n", ".sam");
+    def got as list of string init headerOf($p);
+    fs.remove($p);
+    testing.assertEqual($got, ["@HD\tVN:1.6", "@SQ\tSN:chr1\tLN:1000"]);
+}

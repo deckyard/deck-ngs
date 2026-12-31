@@ -117,3 +117,33 @@ func testFormatRejectsTabsAndLineBreaks() {
     testing.assertThrowsArgs("formatNamed", ["chr1", "a\nchr2\t5\t6"], "ngs.bed");
     testing.assertThrowsArgs("formatNamed", ["chr1\r", "a"], "ngs.bed");
 }
+
+func testDecorationWordsAreWholeWords() {
+    def p as string init temp(
+        "track name=x\nbrowser position chr1\ntrack\nbrowser\ntracker1\t0\t10\n" +
+            "browserX\t1\t2\ntrack\t3\t4\n",
+        ".bed");
+    def names as list of string init [];
+    for (def iv in readAll($p)) {
+        $names[] = $iv.chrom;
+    }
+    fs.remove($p);
+    testing.assertEqual($names, ["tracker1", "browserX", "track"]);
+}
+
+func testStreamsRecordsAndClosesStrictly() {
+    def p as string init temp("chr1\t5\t10\nchr2\t1\t2\n", ".bed");
+    def r as Reader init open($p);
+    def seen as list of string init [];
+    def going as bool init true;
+    while ($going) {
+        def step as Next init next($r);
+        match ($step) {
+            when Feature(hit) { $seen[] = $hit.value.chrom; }
+            when Done { $going = false; }
+        }
+    }
+    closeStrict($r);
+    fs.remove($p);
+    testing.assertEqual($seen, ["chr1", "chr2"]);
+}

@@ -22,6 +22,8 @@ use strings;
 use convert;
 use fs;
 use encoding;
+use math;
+use regex;
 import "./core.j" as core;
 import "./source.j" as source;
 import "./intervals.j" as intervals;
@@ -67,6 +69,10 @@ def const CIGAR_OPS as string init "MIDNSHP=X";
 
 # Largest int64, the bound `cigarSpan` checks its running total against.
 def const INT_MAX as int init 9223372036854775807;
+
+# TAGS matches the optional columns, joined with tabs.
+def const TAG as string init "[A-Za-z][A-Za-z0-9]:[AifZHB]:[^\\t]*";
+def const TAGS as string init "^" + TAG + "(?:\\t" + TAG + ")*$";
 
 /** Placeholder for an absent string column. */
 export def const MISSING as string init "*";
@@ -212,8 +218,11 @@ export func closeStrict(r as Reader) as null {
  *
  * @param line {string} one record, newline already stripped
  * @return {Record} the parsed alignment
- * @throws {Error} kind "ngs.sam" on fewer than eleven columns or a non-numeric
- *   FLAG, POS, MAPQ, PNEXT or TLEN
+ * @throws {Error} kind "ngs.sam" on fewer than eleven columns, a non-numeric
+ *   FLAG, POS, MAPQ, PNEXT or TLEN, a FLAG outside 0-65535, a MAPQ outside
+ *   0-255, a POS or PNEXT that is negative or past
+ *   `intervals.MAX_COORDINATE`, SEQ and QUAL of different lengths (unless one
+ *   is "*"), or an optional column that is not `TAG:TYPE:VALUE`
  */
 export func parse(line as string) as Record {
     try {
@@ -232,8 +241,7 @@ export func parse(line as string) as Record {
  *
  * @param line {string} one record, newline already stripped
  * @return {Record} the parsed alignment
- * @throws {Error} kind "ngs.sam" on fewer than eleven columns; unwrapped
- *   conversion errors otherwise
+ * @throws {Error} kind "ngs.sam" as `parse`, but conversion errors unwrapped
  */
 func parseRow(line as string) {
     def f as list of string init core.splitTab($line);
@@ -244,16 +252,37 @@ func parseRow(line as string) {
     def tags as list of string init [];
     if (len($f) > 11) {
         $tags = $f[11..];
+        # One scan of the joined tags instead of one per tag.
+        if (not regex.matches(TAGS, strings.join($tags, core.TAB))) {
+            core.fail("sam", "optional columns must be TAG:TYPE:VALUE: " + $line);
+        }
+    }
+    def flag as int init convert.toInt($f[1]);
+    if ($flag < 0 or $flag > 65535) {
+        core.fail("sam", "FLAG outside 0-65535: " + $line);
+    }
+    def mapq as int init convert.toInt($f[4]);
+    if ($mapq < 0 or $mapq > 255) {
+        core.fail("sam", "MAPQ outside 0-255: " + $line);
+    }
+    def pos as int init convert.toInt($f[3]);
+    def pnext as int init convert.toInt($f[7]);
+    if ($pos < 0 or $pnext < 0 or $pos > intervals.MAX_COORDINATE or
+        $pnext > intervals.MAX_COORDINATE) {
+        core.fail("sam", "POS and PNEXT must be 0 to 10^12: " + $line);
+    }
+    if (len($f[9]) != len($f[10]) and $f[9] != MISSING and $f[10] != MISSING) {
+        core.fail("sam", "SEQ and QUAL differ in length: " + $line);
     }
     return Record{
         qname: $f[0],
-        flag: convert.toInt($f[1]),
+        flag: $flag,
         rname: $f[2],
-        pos: convert.toInt($f[3]),
-        mapq: convert.toInt($f[4]),
+        pos: $pos,
+        mapq: $mapq,
         cigar: $f[5],
         rnext: $f[6],
-        pnext: convert.toInt($f[7]),
+        pnext: $pnext,
         tlen: convert.toInt($f[8]),
         seq: $f[9],
         qual: $f[10],
@@ -525,7 +554,8 @@ func cigarSpan(cigar as string, reference as bool) {
  * @return {intervals.Interval} the range, named after the read, MAPQ as score, strand
  *   from `strandOf`
  * @throws {Error} kind "ngs.sam" when the record is unmapped or `rname` is "*",
- *   or as `parseCigar`
+ *   POS or the span is past `intervals.MAX_COORDINATE`, or as `parseCigar`;
+ *   kind "ngs.intervals" when POS is below 1
  */
 export func toInterval(rec as Record) as intervals.Interval {
     if (isUnmapped($rec) or $rec.rname == MISSING) {
@@ -535,7 +565,10 @@ export func toInterval(rec as Record) as intervals.Interval {
     if ($span == 0) {
         $span = 1;
     }
-    def start as int init $rec.pos - 1;
+    if ($rec.pos > intervals.MAX_COORDINATE or $span > intervals.MAX_COORDINATE) {
+        core.fail("sam", "alignment reaches past the coordinate limit: " + $rec.qname);
+    }
+    def start as int init math.max($rec.pos, 0) - 1;
     def score as float init convert.toFloat($rec.mapq);
     return intervals.named($rec.rname, $start, $start + $span, $rec.qname, $score, strandOf($rec));
 }

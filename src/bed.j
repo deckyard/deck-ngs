@@ -280,7 +280,9 @@ export func write(k as source.Sink, iv as intervals.Interval) as null {
 }
 
 /**
- * Whether a line is a BED decoration rather than a record.
+ * Whether a line is a BED decoration rather than a record. `track` and
+ * `browser` count only as a whole word before a space or the end of the line,
+ * so a record on a chromosome `tracker1` or `track` is read.
  *
  * @param line {string} raw line
  * @return {bool} true for blank, `#`, `track` and `browser` lines
@@ -294,10 +296,10 @@ func isDecoration(line as string) {
         return true;
     }
     if ($first == "t") {
-        return strings.startsWith($line, "track");
+        return $line == "track" or strings.startsWith($line, "track ");
     }
     if ($first == "b") {
-        return strings.startsWith($line, "browser");
+        return $line == "browser" or strings.startsWith($line, "browser ");
     }
     if ($first == " " or $first == core.TAB) {
         return len(strings.trim($line)) == 0;

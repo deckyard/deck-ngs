@@ -222,3 +222,29 @@ func testOpenRefusesAFifoInsteadOfBlocking() {
     }
     testing.assertEqual($kind, "ngs.source");
 }
+
+func parseSite(pos as string, reference as string, alt as string) {
+    return parse("chr1\t" + $pos + "\t.\t" + $reference + "\t" + $alt + "\t.\tPASS\t.");
+}
+
+func testFieldsOutsideTheFormatAreRejected() {
+    for (def args in [
+        ["-5", "A", "G"],
+        ["9223372036854775807", "A", "G"],
+        ["5", "", "G"],
+        ["5", "A", ""],
+        ["5", "A", "A,,C"],
+        ["5", "A", "A,"]
+    ]) {
+        testing.assertThrowsArgs("parseSite", $args, "ngs.vcf");
+    }
+    testing.assertEqual(parseSite("0", "N", ".").alt, []);
+    testing.assertEqual(parseSite("5", "A", "C,*,<DEL>").alt, ["C", "*", "<DEL>"]);
+}
+
+func testHeaderOfReadsOnlyTheHeader() {
+    def p as string init temp("##fileformat=VCFv4.2\n#CHROM\tPOS\nnot a record\n", ".vcf");
+    def got as list of string init headerOf($p);
+    fs.remove($p);
+    testing.assertEqual($got, ["##fileformat=VCFv4.2", "#CHROM\tPOS"]);
+}

@@ -376,3 +376,21 @@ func testSubtractKeepsAnUncoveredZeroLengthQuery() {
     # touching targets merge into one that holds the point
     testing.assertEqual(subtract([$point], [iv("chr1", 0, 5), iv("chr1", 5, 9)]), []);
 }
+
+func testComplementIgnoresZeroLengthIntervals() {
+    testing.assertEqual(complement([iv("c", 5, 5)], {"c": 10}), [iv("c", 0, 10)]);
+    testing.assertEqual(
+        complement([iv("c", 0, 0), iv("c", 2, 4), iv("c", 6, 6), iv("c", 10, 10)], {"c": 10}),
+        [iv("c", 0, 2), iv("c", 4, 10)]);
+}
+
+func slopBy(left as int, right as int) {
+    slop(iv("c", 5, 8), $left, $right, 0);
+}
+
+func testSlopByHugeAmounts() {
+    testing.assertThrowsArgs("slopBy", [0, math.MAX_INT], "ngs.intervals");
+    testing.assertThrowsArgs("slopBy", [0, math.MIN_INT], "ngs.intervals");
+    testing.assertThrowsArgs("slopBy", [math.MIN_INT, 0], "ngs.intervals");
+    testing.assertEqual(slop(iv("c", 5, 8), math.MAX_INT, math.MAX_INT, 10), iv("c", 0, 10));
+}

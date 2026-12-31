@@ -58,7 +58,7 @@ replace. So the deck deliberately stays out of:
 - **Coordinates.** `intervals.Interval` is 0-based half-open, like BED.
   GFF, SAM and VCF are 1-based; their `toInterval` converts. Intervals are
   built with `make` or `named`, which validate; strands are `+`, `-` or `.`,
-  so a GFF3 `?` strand is an error when converted.
+  so `gff.toInterval` turns GFF3's `?` into `.`.
 - **Interval order.** Sort keys are zero-padded strings of `KEY_WIDTH`
   digits, and a coordinate at or past `MAX_COORDINATE` (10^12) is refused at
   construction so it cannot silently missort. Chromosome order is
@@ -68,8 +68,9 @@ replace. So the deck deliberately stays out of:
   list of targets spanning the query start, pruned per query, so one long
   target cannot make the sweep quadratic. Coverage and subtraction sweep
   merged, disjoint targets with a single cursor.
-- **Strict records.** Parsers validate each record (field counts, numbers,
-  the quality alphabet) and report the record that failed. Writers refuse
+- **Strict records.** Parsers validate each record (field counts, numbers and
+  their ranges, strands and phases, SAM tags, alleles, the quality alphabet,
+  percent escapes) and report the record that failed. Writers refuse
   tab, CR and LF inside fields. Commas are never escaped in GFF3 attributes
   or VCF INFO values, because they are the multi-value separator; repeated
   GFF/GTF keys are joined with `,`, repeated VCF INFO keys are an error.
@@ -84,8 +85,9 @@ replace. So the deck deliberately stays out of:
   (a stream abandoned early gets SIGPIPE, which callers ignore);
   `closeStrict` raises on a non-zero code and is for fully read streams. A
   non-zero code when closing a gzip sink means truncated output, and
-  `trim.run` raises on it. `qc.analyze` uses the lenient close, so a
-  truncated gzip input is not reported there.
+  `trim.run` raises on it. `trim.run`, the subsampling functions and
+  `qc.analyze` close strictly when they read the input to its end, before the
+  output is renamed into place, and leniently when a read limit stopped them.
 - **Pipelines without a shell.** Jobs run through `os.run` with an argv;
   `shell()` is the explicit `sh -c` opt-in. `pipeline.needsRun` treats an
   input whose mtime equals the oldest output as stale, because coarse
@@ -116,10 +118,11 @@ replace. So the deck deliberately stays out of:
 `ngs.bed`, `ngs.gff`, `ngs.sam`, `ngs.vcf`, `ngs.intervals`, `ngs.qc`,
 `ngs.trim` and `ngs.pipeline`. Record parsers run each record in one `try`
 and pass the error to `core.reraise`, which rethrows `ngs.*` errors
-unchanged and wraps anything else (such as a `runtime` error from a number
-conversion) as `ngs.<what>` with the record appended. Record parsing works
-on one line in memory, so no transport, timeout or cap error passes through
-that wrapper.
+and the generic `limit`, `timeout`, `closed` and `cancelled` unchanged and
+wraps anything else (such as an error from a number conversion) as
+`ngs.<what>` with the record appended. The generic kinds reach it only through
+`fastq.next`, which reads its lines inside the same `try`; a caller that skips
+bad records by kind must not skip those.
 
 Some paths still surface the interpreter's own `runtime` kind: reading past
 the end of a source, a failure to create a plain output file, and opening
@@ -147,7 +150,7 @@ error struct.
 
 ## Testing and validation
 
-- Every module has an overlay; together they hold 225 tests. Fixtures are
+- Every module has an overlay; together they hold about 240 tests. Fixtures are
   written at test time into a git-ignored directory in the checkout (or the
   system temporary directory for older tests and for FIFOs, which some
   shared folders refuse). There is no `testdata/`.

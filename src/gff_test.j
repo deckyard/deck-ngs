@@ -7,6 +7,7 @@
  */
 use testing;
 use fs;
+use time;
 
 func temp(body as string, suffix as string) {
     def p as string init fs.makeTempFile("", "ngsgff", $suffix);
@@ -206,4 +207,96 @@ func testUnknownStrandBecomesDotOnConversion() {
     def f as Feature init parse("chr1\ts\tgene\t1\t10\t.\t?\t.\tID=a");
     testing.assertEqual($f.strand, "?");
     testing.assertEqual(toInterval($f).strand, ".");
+}
+
+func parseColumns(
+    start as string,
+    end as string,
+    strand as string,
+    phase as string,
+    tail as string) {
+    return parse("chr1\ts\tCDS\t" + $start + "\t" + $end + "\t.\t" + $strand + "\t" + $phase +
+        "\t" + $tail);
+}
+
+func testColumnsOutsideTheFormatAreRejected() {
+    for (def args in [
+        ["0", "200", "+", ".", "ID=a"],
+        ["300", "200", "+", ".", "ID=a"],
+        ["1", "2", "x", ".", "ID=a"],
+        ["1", "2", "", ".", "ID=a"],
+        ["1", "2", "+", "3", "ID=a"],
+        ["1", "2", "+", "-1", "ID=a"],
+        ["1", "2", "+", "", "ID=a"],
+        ["1", "2", "+", ".", "ID=a\textra"],
+        ["1", "2", "+", ".", "=v"],
+        ["1", "2", "+", ".", "ID=a;=v"]
+    ]) {
+        testing.assertThrowsArgs("parseColumns", $args, "ngs.gff");
+    }
+    testing.assertEqual(parseColumns("7", "7", "?", "2", "ID=a").phase, 2);
+}
+
+func testAnInvalidPercentEscapeIsRejected() {
+    for (def text in ["Note=a%3Bb%zz", "Note=50%", "Note=%C3%A9%ff", "Note=%4"]) {
+        testing.assertThrowsArgs("attrsOf", [$text], "ngs.gff");
+    }
+    testing.assertEqual(attrsOf("Note=%C3%A9%25"), {"Note": "é%"});
+}
+
+func attributesAs(style as string) {
+    formatAttributes({"ID": "a"}, $style);
+}
+
+func testAnUnknownStyleIsRejected() {
+    testing.assertThrowsArgs("attributesAs", ["GTF"], "ngs.gff");
+    testing.assertThrowsArgs("formatWith", ["chr1", "ID", "a", ""], "ngs.gff");
+}
+
+func testRepeatedKeysKeepFileOrder() {
+    testing.assertEqual(
+        attrsOf("a=1;b=2;a=3;c;b=4;a=5;c=6;c"),
+        {"a": "1,3,5", "b": "2,4", "c": ",6"});
+    testing.assertEqual(
+        attrsOf('tag "a;1"; level 2; tag "b"; tag "c;;d"; level 3; flag; flag 1;'),
+        {"tag": "a;1,b,c;;d", "level": "2,3", "flag": ",1"});
+}
+
+func parseMillis(text as string) {
+    def start as time.Time init time.now();
+    attrsOf($text);
+    return time.milliseconds(time.sub(time.now(), $start));
+}
+
+func testAttributeCostIsLinearInTheEntries() {
+    # Ten times the entries: about ten times the time, a hundred when the
+    # value is rebuilt per entry.
+    def small as int init 0;
+    def large as int init 0;
+    for (def entry in ["k=v;", 'k "a;b"; ']) {
+        $small = $small + parseMillis(strings.replicate($entry, 8000));
+        $large = $large + parseMillis(strings.replicate($entry, 80000));
+    }
+    $small = $small + parseMillis('id "' + strings.replicate("a;", 8000) + '";');
+    $large = $large + parseMillis('id "' + strings.replicate("a;", 80000) + '";');
+    testing.assertTrue($large < 40 * ($small + 5));
+}
+
+func testStreamsRecordsAndClosesStrictly() {
+    def p as string init temp(
+        "chr1\t.\tgene\t1\t5\t.\t+\t.\tID=g1\nchr2\t.\tgene\t1\t5\t.\t+\t.\tID=g2\n",
+        ".gff");
+    def r as Reader init open($p);
+    def seen as list of string init [];
+    def going as bool init true;
+    while ($going) {
+        def step as Next init next($r);
+        match ($step) {
+            when Record(hit) { $seen[] = $hit.value.seqid; }
+            when Done { $going = false; }
+        }
+    }
+    closeStrict($r);
+    fs.remove($p);
+    testing.assertEqual($seen, ["chr1", "chr2"]);
 }
